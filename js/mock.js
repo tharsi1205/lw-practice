@@ -44,7 +44,7 @@ ${early ? `<p class="info gap-b"><b>You’ve started ${met} of ${bank.los.length
 <dl class="pairs"><div><dt>Time</dt><dd>${short ? '29 min' : '2 hours'}</dd></div><div><dt>Marks</dt><dd>${short ? 24 : 100}</dd></div><div><dt>Section A</dt><dd>${short ? '12 questions' : '45 questions'}</dd></div><div><dt>Section B</dt><dd>${short ? '1 scenario' : '5 scenarios'}</dd></div></dl>
 <div class="stack gap-t">${on ? `<button class="btn" data-act="resume">Carry on, ${clock(S.mock.left)} left</button><button class="btn soft" data-act="scrap">Delete this attempt</button>` : `<button class="btn" data-act="sit" data-k="${k}">${done.length && !short ? 'Start again' : 'Start'}</button>`}</div>
 ${done.length ? '</section>' : ''}
-<section class="block"><h2>How it works</h2><ul class="rules"><li>No answers are shown until you submit.</li><li>Flag anything you want to come back to, and jump between questions in any order.</li><li>There’s no penalty for wrong answers, so never leave a blank.</li><li>The clock stops if you leave, so a phone call won’t cost you. The real exam won’t do that.</li>${done.length && !short ? '<li>You’ve seen these questions before, so this score will flatter you a little.</li>' : ''}</ul></section></div>`,
+<section class="block"><h2>How it works</h2><ul class="rules"><li>No answers are shown until you submit.</li><li>Flag anything you want to come back to, and jump between questions in any order.</li><li>Section B gives part marks: get one half of a task right and you earn half its marks. In Section A, everything has to be right.</li><li>There’s no penalty for wrong answers, so never leave a blank.</li><li>The clock stops if you leave, so a phone call won’t cost you. The real exam won’t do that.</li>${done.length && !short ? '<li>You’ve seen these questions before, so this score will flatter you a little.</li>' : ''}</ul></section></div>`,
   };
 }
 act.mock = {
@@ -151,7 +151,7 @@ const areaName = id => AREAS.find(a => a.id === id).name;
 /** Marks lost on each topic, most first. */
 function lost(m) {
   const by = new Map();
-  for (const { x, got, max } of marked(m)) if (got < max) x.parts.forEach((p, i) => { if (x.parts.length === 1 || !M.isRight(p, m.ans[x.id]?.[i])) by.set(p.lo, (by.get(p.lo) || 0) + p.m); });
+  for (const { x, got, max } of marked(m)) if (got < max) x.parts.forEach((p, i) => { const n = x.parts.length === 1 ? max - got : p.m - M.partMarks(p, m.ans[x.id]?.[i], true); if (n) by.set(p.lo, (by.get(p.lo) || 0) + n); });
   return [...by].sort((a, b) => b[1] - a[1]);
 }
 export function result(i) {

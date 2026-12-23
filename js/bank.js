@@ -23,6 +23,7 @@ export function build(data) {
     x.area = x.id[0] === 'S' ? x.id[2] : x.id[0];
     x.los = [...new Set(x.parts.map(p => p.lo))];
     x.m = x.parts.reduce((n, p) => n + p.m, 0);
+    x.exam = !x.text && /\bNOT\b|\(1\)/.test(x.parts[0].q); // the exam's own styles: "which is NOT", "1 and 3 only"
     for (const l of x.los) bank.byLo.get(l)?.push(x);
   }
   bank.area = new Map(AREAS.map(a => {

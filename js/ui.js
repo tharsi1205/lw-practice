@@ -64,6 +64,7 @@ addEventListener('click', e => {
 }, true);
 // Holding a key down presses a button once, and the arrow keys move between the choices in a group.
 addEventListener('keydown', e => {
+  if (e.target.matches?.('.term') && (e.key === 'Enter' || e.key === ' ')) { if (!e.repeat) e.target.click(); return e.preventDefault(); }
   const b = e.target.closest?.('button');
   if (!b) return;
   if (e.repeat && (e.key === 'Enter' || e.key === ' ')) return e.preventDefault();

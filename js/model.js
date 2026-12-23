@@ -30,7 +30,13 @@ export function isAnswered(p, a) {
 }
 export const isStarted = (p, a) => a != null && (p.t === 'mcq' || p.t === 'multi' ? a.length > 0 : a.some(v => v != null));
 export const allAnswered = (item, ans) => item.parts.every((p, i) => isAnswered(p, ans?.[i]));
-export const marksFor = (item, ans) => item.parts.reduce((n, p, i) => n + (isRight(p, ans?.[i]) ? p.m : 0), 0);
+/** Marks for one part. As in the exam, a task in a scenario earns a share of its marks for each right answer, and a short question is all or nothing. */
+export function partMarks(p, a, shared) {
+  if (isRight(p, a)) return p.m;
+  if (!shared || a == null || p.t === 'mcq') return 0;
+  return p.s ? p.m * p.s.filter((s, i) => a[i] === s.v).length / p.s.length : p.m * p.a.filter(i => a.includes(i)).length / p.a.length;
+}
+export const marksFor = (item, ans) => item.parts.reduce((n, p, i) => n + partMarks(p, ans?.[i], isScenario(item)), 0);
 
 /* ---- recording ---- */
 export function record(S, item, ans, { src = 'p', ms = 0, now = Date.now(), guess = false } = {}) {
@@ -181,14 +187,21 @@ export function shuffled(a, seed) {
 /** Order in which a part's options are shown. Stable for one seed, so a resumed question looks the same. */
 export const optionOrder = (item, i, seed) => { const n = item.parts[i].o?.length || 0, a = [...Array(n).keys()]; return item.parts[i].f ? a : shuffled(a, `${seed}/${item.id}/${i}`); };
 
-const level = x => x.d * 2 + x.m; // simplest first
+const level = x => x.d * 2 + x.m + (x.exam ? .5 : 0); // simplest first
+/** Unseen questions on one topic, simplest first. The third one a student meets is in the exam's own style. */
+function inTurn(S, lo, xs, met = 0) {
+  const seen = bank.byLo.get(lo).filter(x => !isScenario(x) && S.q[x.id]?.n), one = xs.find(x => x.exam), rest = xs.filter(x => x !== one);
+  if (!one || seen.some(x => x.exam)) return xs;
+  rest.splice(Math.max(0, 2 - seen.length - met), 0, one);
+  return rest;
+}
 /** How much of a scenario is on topics the student has not started. */
 const unmet = (x, v) => x.los.filter(l => !v.get(l).n).length / x.los.length;
 /** Order for a session. First looks at a topic stay together and follow the syllabus, everything else is mixed in between, scenarios come last. */
 function arrange(S, xs, seed) {
   const v = outcomes(S), first = new Map(), rest = [];
   for (const x of xs) if (!isScenario(x)) { const l = x.los[0]; if (v.get(l).n || S.q[x.id]?.n) rest.push([x]); else first.set(l, [...(first.get(l) || []), x]); }
-  const looks = bank.los.filter(l => first.has(l.id)).map(l => first.get(l.id).sort((a, b) => level(a) - level(b))), others = shuffled(rest, seed + 'b');
+  const looks = bank.los.filter(l => first.has(l.id)).map(l => inTurn(S, l.id, first.get(l.id).sort((a, b) => level(a) - level(b)))), others = shuffled(rest, seed + 'b');
   const turns = shuffled([...looks.map(() => looks), ...others.map(() => others)], seed + 'c');
   return [...turns.flatMap(from => from.shift()), ...xs.filter(isScenario)].map(x => x.id);
 }
@@ -204,9 +217,10 @@ export function choose(S, o, now = Date.now()) {
   if (o.source === 'flagged') pool = pool.filter(x => S.q[x.id]?.f);
   if (o.source === 'new') pool = pool.filter(x => !S.q[x.id]?.n);
   // Unseen questions first: topics in turn from the least practised, simplest question first. Then mistakes, then what is due.
-  const turn = new Map(), nth = x => { const k = x.los[0], i = turn.get(k) || 0; turn.set(k, i + 1); return i; };
-  const rank = x => { const q = S.q[x.id]; return q?.n ? (q.w ? 2 : isDue(q, now) ? 3 : 4 + (q.l || 0) / 1e14) : isScenario(x) ? .5 + unmet(x, v) : (v.get(x.los[0]).n + nth(x)) / 1e3; };
-  const picked = shuffled(pool, seed).sort((a, b) => level(a) - level(b)).map(x => [rank(x), x]).sort((a, b) => a[0] - b[0]).slice(0, o.n || 10).map(x => x[1]);
+  const mixed = shuffled(pool, seed).sort((a, b) => level(a) - level(b)), nth = new Map();
+  for (const l of new Set(mixed.map(x => x.los[0]))) inTurn(S, l, mixed.filter(x => x.los[0] === l && !isScenario(x) && !S.q[x.id]?.n)).forEach((x, i) => nth.set(x, i));
+  const rank = x => { const q = S.q[x.id]; return q?.n ? (q.w ? 2 : isDue(q, now) ? 3 : 4 + (q.l || 0) / 1e14) : isScenario(x) ? .5 + unmet(x, v) : (v.get(x.los[0]).n + nth.get(x)) / 1e3; };
+  const picked = mixed.map(x => [rank(x), x]).sort((a, b) => a[0] - b[0]).slice(0, o.n || 10).map(x => x[1]);
   return arrange(S, picked, seed);
 }
 export const poolSize = (S, o) => choose(S, { ...o, n: 1e6 }).length;
@@ -216,7 +230,7 @@ export function smart(S, n = 20, now = Date.now(), seed = now) {
   const all = open(S), mixed = shuffled(all, seed), single = mixed.filter(x => !isScenario(x)).sort((a, b) => level(a) - level(b)), v = outcomes(S);
   const out = new Map(), count = { review: 0, weak: 0, fresh: 0 };
   const take = (x, why) => { if (out.size < n && x && !out.has(x.id)) { out.set(x.id, why); count[why]++; } };
-  const unseen = lo => single.filter(x => x.los[0] === lo && !S.q[x.id]?.n && !out.has(x.id));
+  const unseen = lo => inTurn(S, lo, single.filter(x => x.los[0] === lo && !S.q[x.id]?.n && !out.has(x.id)), [...out.keys()].filter(id => bank.byId.get(id).los[0] === lo && !S.q[id]?.n).length);
 
   // Weak spots: unseen questions, one on each of the three weakest topics, then on those where another answer should help most.
   const worst = weakest(S, 3), help = o => (1 - o.mastery) / Math.sqrt(Math.min(o.n, 8)), pick = (o, k) => unseen(o.id).slice(0, k).forEach(x => { if (count.weak < Math.ceil(n * .3)) take(x, 'weak'); });

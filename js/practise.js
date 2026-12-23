@@ -51,10 +51,12 @@ function found() {
   const words = rank(bank.words, w => starts(w.t), w => [w.t, ...(w.also || [])].some(hit), w => hit(w.d));
   const los = rank(bank.los, l => hit(l.title), l => l.points.some(hit), l => l.numbers.some(n => hit(n.k) || hit(n.v)));
   const cases = rank(bank.los.flatMap(l => l.cases.map((c, i) => ({ c, at: `${l.id}/${i}` }))), x => hit(x.c.n), x => hit(x.c.r) || hit(x.c.f));
+  const sides = rank(bank.sides, x => hit(x.title), x => (x.cols || []).some(hit));
   const part = (name, rows) => (rows.length ? `<section class="block"><h2>${name}</h2><div class="rows">${rows.join('')}</div></section>` : '');
   const row = (what, t, s) => `<button class="row" ${what}><span class="t">${t}</span><span class="s">${s}</span><span class="r">${icon('next')}</span></button>`;
   const html = part('Words', words.map(w => row(`data-act="word" data-w="${bank.words.indexOf(w)}"`, mk(w.t), mk(w.d))))
     + part('Topics', los.map(l => { const pt = hit(l.title) ? '' : l.points.find(hit) || l.numbers.map(n => `${n.k}: ${n.v}`).find(hit) || ''; return row(`data-act="go" data-to="point-${l.id}"`, mk(l.title), pt ? mk(pt) : esc(bank.area.get(l.id[0]).name)); }))
+    + part('Side by side', sides.map(x => row(`data-act="go" data-to="side-${x.id}"`, mk(x.title), esc(x.intro))))
     + part('Cases', cases.map(({ c, at }) => row(`data-act="case" data-c="${at}"`, mk(c.n), mk(c.r))));
   return html || `<p class="muted gap-t">Nothing matches “${esc(term)}”. Try one word, such as “offer” or “dividend”.</p>`;
 }

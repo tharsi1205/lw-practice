@@ -2,8 +2,9 @@
 import { AREAS, bank } from './bank.js';
 import { S, save } from './store.js';
 import * as M from './model.js';
-import { $, esc, icon, tape, toast, plural, topbar } from './ui.js';
-import { figureHTML } from './question.js';
+import { $, $$, esc, icon, tape, toast, plural, topbar } from './ui.js';
+import { figureHTML, wordHTML } from './question.js';
+import { versus } from './parts.js';
 import { go, act, render, turn, here } from './router.js';
 
 const page = (title, intro, body) => ({
@@ -18,24 +19,41 @@ const byArea = html => AREAS.map(a => { const body = bank.area.get(a.id).los.map
 export function words() {
   const letters = new Map();
   for (const w of bank.words) { const k = w.t[0].toUpperCase(); letters.set(k, [...(letters.get(k) || []), w]); }
-  return page('Law dictionary', 'The words the exam expects you to know, in plain English. In explanations, tap an underlined word to see its meaning.',
-    [...letters].sort((a, b) => a[0].localeCompare(b[0])).map(([k, list]) => `<section class="letter"><h2>${k}</h2><dl class="defs">${list.map(w => `<div><dt>${esc(w.t)}</dt><dd>${esc(w.d)}</dd></div>`).join('')}</dl></section>`).join(''));
+  return {
+    ...page('Law dictionary', 'The words the exam expects you to know, in plain English. In explanations, tap an underlined word to see its meaning.',
+      `<label class="search">${icon('search')}<span class="sr">Find a word</span><input type="search" id="word" placeholder="Find a word" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>`
+      + [...letters].sort((a, b) => a[0].localeCompare(b[0])).map(([k, list]) => `<section class="letter"><h2>${k}</h2><dl class="defs">${list.map(w => `<div data-f="${esc([w.t, ...(w.also || [])].join('|').toLowerCase())}">${wordHTML(w)}</div>`).join('')}</dl></section>`).join('') + '<p class="muted gap-t" id="none" hidden>No word like that. Try fewer letters.</p>'),
+    mount: () => {
+      const f = $('#word');
+      f.addEventListener('input', () => {
+        const q = f.value.trim().toLowerCase().replace(/'/g, '’');
+        let n = 0;
+        for (const s of $$('.letter')) {
+          let any = false;
+          for (const d of $$('[data-f]', s)) { d.hidden = !d.dataset.f.includes(q); if (!d.hidden) { any = true; n++; } }
+          s.hidden = !any;
+        }
+        $('#none').hidden = !!n;
+      });
+      f.addEventListener('keydown', e => { if (e.key === 'Enter') f.blur(); });
+    },
+  };
 }
 export const figures = () => page('Figures', 'Every time limit, majority and amount in the key rules.', byArea(l => (l.numbers.length ? `<div class="under">${topicLink(l)}<dl class="figs">${l.numbers.map(figureHTML).join('')}</dl></div>` : '')));
 export const traps = () => page('Common mistakes', 'Where marks are easily lost, topic by topic.', byArea(l => (l.trap ? `<div class="under">${topicLink(l)}<p>${esc(l.trap)}</p></div>` : '')));
 
 /* ---- side by side ---- */
-export const sides = () => page('Side by side', 'Things that are easy to mix up, compared point by point.', `<div class="rows">${bank.sides.map(x => `<button class="row" data-act="go" data-to="side-${x.id}"><span class="t">${esc(x.title)}</span><span class="s">${x.cols.map(esc).join(', ')}</span><span class="r">${icon('next')}</span></button>`).join('')}</div>`);
+const sideRow = (x, how) => `<button class="row" data-act="${how}" data-to="side-${x.id}"><span class="t">${esc(x.title)}</span><span class="s">${esc(x.intro)}</span><span class="r">${icon('next')}</span></button>`;
+export function sides() {
+  const part = (name, list) => (list.length ? `<section class="block"><h2>${name}</h2><div class="rows">${list.map(x => sideRow(x, 'go')).join('')}</div></section>` : '');
+  return page('Side by side', 'Things that are easy to mix up, compared point by point.',
+    AREAS.map(a => part(a.name, bank.sides.filter(x => !x.all && x.los[0][0] === a.id))).join('') + part('Figures from every area', bank.sides.filter(x => x.all)));
+}
 export function side(id) {
   const x = bank.sides.find(s => s.id === id), at = bank.sides.indexOf(x), nxt = bank.sides[at + 1];
   if (!x) return { redirect: 'sides' };
-  // Two things fit next to each other on a phone. More than two are listed under each point instead.
-  const two = x.cols.length === 2;
-  const table = two
-    ? `<table class="versus"><thead><tr>${x.cols.map(c => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${x.rows.map(([k, a, b]) => `<tr class="k"><th scope="rowgroup" colspan="2">${esc(k)}</th></tr><tr>${a === b ? `<td colspan="2">${esc(a)}</td>` : `<td>${esc(a)}</td><td>${esc(b)}</td>`}</tr>`).join('')}</tbody></table>`
-    : x.rows.map(([k, ...vals]) => `<section class="versus-many"><h2>${esc(k)}</h2><dl>${vals.map((v, i) => `<div><dt>${esc(x.cols[i])}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>`).join('');
   return {
-    ...page(esc(x.title), esc(x.intro || ''), `${table}${x.note ? `<p class="trap"><b>Watch out</b> ${esc(x.note)}</p>` : ''}<section class="block"><h2>Key rules</h2><div class="links">${x.los.map(l => topicLink(bank.lo.get(l))).join('')}</div></section>${nxt ? `<section class="block"><h2>Next comparison</h2><div class="rows"><button class="row" data-act="next" data-to="side-${nxt.id}"><span class="t">${esc(nxt.title)}</span><span class="s">${nxt.cols.map(esc).join(', ')}</span><span class="r">${icon('next')}</span></button></div></section>` : ''}`),
+    ...page(esc(x.title), esc(x.intro || ''), `<div class="side">${versus(x, 'h2')}</div><section class="block"><h2>Key rules</h2><div class="links">${x.los.map(l => topicLink(bank.lo.get(l))).join('')}</div></section>${nxt ? `<section class="block"><h2>Next comparison</h2><div class="rows">${sideRow(nxt, 'next')}</div></section>` : ''}`),
     top: topbar({ to: 'sides', label: 'Back', title: x.title }),
   };
 }

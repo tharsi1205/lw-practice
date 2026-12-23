@@ -9,16 +9,19 @@ let finder = null, forms = null;
 function prepare() {
   forms = new Map();
   bank.words.forEach((w, i) => [w.t, ...(w.also || [])].forEach(f => forms.set(f.toLowerCase(), i)));
-  finder = forms.size ? new RegExp(`\\b(?:${[...forms.keys()].sort((a, b) => b.length - a.length).map(f => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'gi') : /(?!)/g;
+  // Not when the word is part of the name of an Act, such as the Insolvency Act 1986.
+  finder = forms.size ? new RegExp(`\\b(?:${[...forms.keys()].sort((a, b) => b.length - a.length).map(f => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b(?!\\)? Act\\b)`, 'gi') : /(?!)/g;
 }
-/** Text as HTML, with each law word tappable the first time it comes up. Pass the same set to blocks that belong together. */
-export function linked(text, seen = new Set()) {
+/** Text as HTML, with each law word tappable the first time it comes up. Pass the same set to blocks that belong together.
+    lo: the topic the text is about. Some words have an everyday meaning too, so they are only tappable in their own topics. */
+export function linked(text, seen, lo) {
   if (!finder) prepare();
   return esc(text).replace(finder, m => {
     const i = forms.get(m.toLowerCase());
-    if (seen.has(i)) return m;
+    if (seen.has(i) || bank.words[i].in?.every(p => !lo.startsWith(p))) return m;
     seen.add(i);
-    return `<button class="term" data-act="term" data-w="${i}" aria-expanded="false">${m}</button>`;
+    // Not a <button>: that would make a box of its own and push the lines of text apart.
+    return `<span class="term" role="button" tabindex="0" data-act="term" data-w="${i}" aria-expanded="false">${m}</span>`;
   });
 }
 /** Show or hide the meaning of a word, right under the sentence it is in. */
@@ -32,6 +35,19 @@ export function toggleTerm(b) {
   d.innerHTML = `<b>${esc(w.t)}</b> ${esc(w.d)}`;
   block.append(d);
   say(`${w.t}: ${w.d}`);
+}
+
+/* ---- comparisons ---- */
+const ALL = { 2: 'Both', 3: 'All three', 4: 'All four' };
+/** One comparison as HTML. Two things fit next to each other on a phone. More than two are listed under each point,
+    where equal answers share a line. Without columns it is a numbered order, or a list of figures and their rules. */
+export function versus({ cols = [], rows, steps, note }, h = 'h3') {
+  const cells = vals => { const m = new Map(); vals.forEach((v, i) => m.set(v, [...(m.get(v) || []), cols[i]])); return [...m]; };
+  const body = steps ? `<ol class="ladder">${rows.map(([k, v]) => `<li><b>${esc(k)}</b>${esc(v)}</li>`).join('')}</ol>`
+    : !cols.length ? `<div class="fit"><dl class="same">${rows.map(([k, ...v]) => `<div><dt>${esc(k.replace(/(\d) /g, '$1\u00a0'))}</dt>${v.map(x => `<dd>${esc(x)}</dd>`).join('')}</div>`).join('')}</dl></div>`
+      : cols.length === 2 ? `<table class="versus"><thead><tr>${cols.map(c => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(([k, a, b]) => `<tr class="k"><th scope="rowgroup" colspan="2">${esc(k)}</th></tr><tr>${a === b ? `<td colspan="2">${ALL[2]}: ${esc(a[0].toLowerCase() + a.slice(1))}</td>` : `<td>${esc(a)}</td><td>${esc(b)}</td>`}</tr>`).join('')}</tbody></table>`
+        : rows.map(([k, ...vals]) => `<div class="versus-many"><${h}>${esc(k)}</${h}><dl>${cells(vals).map(([v, who]) => `<div><dt>${who.length === cols.length ? ALL[who.length] : who.map(esc).join(', ')}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>`).join('');
+  return body + (note ? `<p class="keep"><b>Remember</b> ${esc(note)}</p>` : '');
 }
 
 /* ---- topics ---- */
