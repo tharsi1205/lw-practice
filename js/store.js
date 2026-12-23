@@ -1,0 +1,163 @@
+// Everything the student does is kept on this device: localStorage first, with a mirror in
+// IndexedDB so that losing one copy does not lose their results.
+const KEY = 'lw.state', REV = 'lw.rev', DB = 'lw-practice', VERSION = 1;
+
+export const fresh = () => ({
+  v: VERSION, rev: 0, created: Date.now(),
+  set: { exam: '', goal: 30, focus: [], theme: 'auto', size: 1, setup: false },
+  q: {},          // per question: n tries, c full marks, l last time, r last result, b box, d due, f flagged, g guessed, w still to put right
+  ev: [],         // one row per answered part: [time, item, part, right, guessed, source]
+  days: {},       // per local day: n questions, m marks, x marks available, ms
+  est: {},        // per local day: estimated mark
+  sessions: [],   // finished practice sessions
+  mocks: [],      // finished mocks with their answers and marks
+  cards: {},      // flashcard schedule
+  reports: [],    // questions the student has queried
+  cur: null,      // practice session in progress
+  mock: null,     // mock in progress
+  backup: 0,      // time of the last saved backup
+});
+
+export let S = fresh();
+let broken = false, timer = 0, dirty = false;
+const heard = { broken: () => {}, changed: () => {} };
+/** broken: called when results stop being saved. changed: called when another window has saved newer results. */
+export const listen = o => Object.assign(heard, o);
+export const storageBroken = () => broken;
+
+/* ---- the two copies ---- */
+const idb = () => new Promise((ok, no) => {
+  const r = indexedDB.open(DB, 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('kv');
+  r.onsuccess = () => ok(r.result);
+  r.onerror = r.onblocked = () => no(r.error);
+});
+async function idbGet(k) {
+  try {
+    const db = await idb();
+    return await new Promise(ok => {
+      const r = db.transaction('kv').objectStore('kv').get(k);
+      r.onsuccess = () => { ok(r.result); db.close(); };
+      r.onerror = () => { ok(undefined); db.close(); };
+    });
+  } catch { return undefined; }
+}
+async function idbSet(k, v) {
+  try {
+    const db = await idb();
+    return await new Promise(ok => {
+      const t = db.transaction('kv', 'readwrite');
+      t.objectStore('kv').put(v, k);
+      t.oncomplete = () => { ok(true); db.close(); };
+      t.onerror = t.onabort = () => { ok(false); db.close(); };
+    });
+  } catch { return false; } // the localStorage copy still stands
+}
+
+/* ---- checking what is read back, so a damaged copy can't stop the app from opening ---- */
+const num = (v, lo = 0, or = 0) => (Number.isFinite(v) && v >= lo ? v : or);
+const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+const list = v => (Array.isArray(v) ? v : []);
+const str = (v, or = '') => (typeof v === 'string' ? v : or);
+const map = (v, f) => Object.fromEntries(Object.entries(obj(v)).map(([k, x]) => [k, f(x, k)]).filter(e => e[1] != null));
+const isObj = v => v === obj(v);
+const isDay = k => /^\d{4}-\d\d-\d\d$/.test(k);
+const isKind = k => k === 'short' || [1, 2, 3, 4].includes(k);
+const again = o => (isObj(o) ? { ...o } : null);
+const answers = a => (Array.isArray(a) ? a.map(x => (Array.isArray(x) ? x : null)) : []);
+const result = r => (isObj(r) && str(r.id) ? { ...r, marks: num(r.marks), max: num(r.max), ans: answers(r.ans), ...(r.ms != null && { ms: num(r.ms) }) } : null);
+
+function clean(x) {
+  if (!isObj(x)) return null;
+  const f = fresh(), s = obj(x.set);
+  const record = q => { if (!isObj(q)) return null; const o = { n: num(q.n), c: num(q.c) }; for (const k of ['b', 'l', 'r', 'd', 'f', 'g', 'w']) if (Number.isFinite(q[k])) o[k] = q[k]; return o; };
+  const session = c => (isObj(c) ? { ...c, t: num(c.t), title: str(c.title, 'Practice'), again: again(c.again), seed: str(c.seed), before: map(c.before, b => (Array.isArray(b) ? b : null)) } : null);
+  const cur = session(x.cur), mock = isObj(x.mock) && isKind(x.mock.k) ? x.mock : null;
+  return {
+    ...f, ...x, v: VERSION, rev: num(x.rev), created: num(x.created, 1, f.created), backup: num(x.backup),
+    set: {
+      ...s, exam: isDay(s.exam) ? s.exam : '', goal: num(s.goal, 1, 30), focus: list(s.focus).filter(a => /^[A-H]$/.test(a)),
+      theme: ['auto', 'light', 'dark'].includes(s.theme) ? s.theme : 'auto', size: num(s.size, .8, 1), setup: !!s.setup,
+      ...(s.size20 != null && { size20: [10, 20, 30].includes(s.size20) ? s.size20 : 20 }),
+      ...(s.opt && { opt: { n: num(obj(s.opt).n, 1, 10), type: ['all', '1', '2', 'scenario'].includes(obj(s.opt).type) ? s.opt.type : 'all', source: ['mix', 'new', 'missed'].includes(obj(s.opt).source) ? s.opt.source : 'mix' } }),
+    },
+    q: map(x.q, record),
+    ev: list(x.ev).filter(e => Array.isArray(e) && Number.isFinite(e[0]) && str(e[1])).map(e => [e[0], e[1], num(e[2]), e[3] ? 1 : 0, e[4] ? 1 : 0, e[5] === 'm' ? 'm' : 'p']),
+    days: map(x.days, (d, k) => (isDay(k) && isObj(d) ? { n: num(d.n), m: num(d.m), x: num(d.x), ms: num(d.ms) } : null)),
+    est: map(x.est, (n, k) => (isDay(k) && n >= 0 && n <= 100 ? Math.round(n) : null)),
+    sessions: list(x.sessions).map(session).filter(Boolean).map(c => ({ ...c, n: num(c.n), right: num(c.right), marks: num(c.marks), max: num(c.max, 1, 1), ms: num(c.ms), ...(c.res && { res: list(c.res).map(result).filter(Boolean) }) })),
+    mocks: list(x.mocks).filter(m => isObj(m) && isKind(m.k)).map(m => ({ ...m, t: num(m.t), used: num(m.used), ids: list(m.ids).filter(i => str(i)), ans: map(m.ans, answers), flags: obj(m.flags), seed: str(m.seed), ...(m.got && { got: map(m.got, g => (Array.isArray(g) ? [num(g[0]), num(g[1], 1, 1)] : null)) }) })),
+    cards: map(x.cards, c => (isObj(c) ? { b: num(c.b), d: num(c.d) } : null)),
+    reports: list(x.reports).filter(r => isObj(r) && str(r.id)).map(r => ({ id: r.id, note: str(r.note), t: num(r.t) })),
+    cur: cur && list(cur.ids).length ? { ...cur, ids: cur.ids.filter(i => str(i)), i: num(cur.i), res: list(cur.res).map(result).filter(Boolean), ans: answers(cur.ans), shown: !!cur.shown, t: num(cur.t), started: num(cur.started) } : null,
+    mock: mock && list(mock.ids).length ? { ...mock, ids: mock.ids.filter(i => str(i)), i: num(mock.i), ans: map(mock.ans, answers), flags: obj(mock.flags), left: num(mock.left, -60, 60), total: num(mock.total, 1, 7200), seed: str(mock.seed), t: num(mock.t) } : null,
+  };
+}
+const parse = t => { try { const x = JSON.parse(t); return x && x.v === VERSION && Array.isArray(x.ev) ? clean(x) : null; } catch { return null; } };
+
+/* ---- reading and writing ---- */
+export async function load() {
+  let text = null, a = null;
+  try { text = localStorage.getItem(KEY); a = parse(text); } catch { broken = true; }
+  // With no local copy the mirror may hold everything, so give it time before deciding there is nothing.
+  const b = parse(await Promise.race([idbGet(KEY), new Promise(r => setTimeout(r, a ? 1500 : 12000))]));
+  const best = a && b ? (b.rev > a.rev ? b : a) : a || b;
+  if (text && !a) try { localStorage.setItem(KEY + '.damaged', text); } catch { /* nothing more to be done */ }
+  if (best) S = best;
+  if (best && best !== a) save(); // one copy was lost or behind, so write both again
+  look();
+  return S;
+}
+
+const written = () => { try { return +localStorage.getItem(REV) || 0; } catch { return 0; } };
+/** Take over results saved by another window of the app. True if there were any. */
+export function catchUp() {
+  if (written() <= S.rev) return false;
+  let x = null;
+  try { x = parse(localStorage.getItem(KEY)); } catch { /* storage blocked */ }
+  if (!x || x.rev <= S.rev) return false;
+  S = x;
+  return true;
+}
+export function save() {
+  if (catchUp()) return heard.changed(); // never write over something newer
+  S.rev++;
+  const text = JSON.stringify(S);
+  try { localStorage.setItem(KEY, text); localStorage.setItem(REV, S.rev); broken = false; } catch { if (!broken) { broken = true; heard.broken(); } }
+  dirty = true;
+  clearTimeout(timer);
+  timer = setTimeout(flush, 400);
+}
+export function flush() {
+  clearTimeout(timer);
+  if (!dirty) return Promise.resolve(true);
+  dirty = false;
+  return idbSet(KEY, JSON.stringify(S));
+}
+
+export function look() {
+  const r = document.documentElement, { theme, size } = S.set;
+  if (theme === 'auto') delete r.dataset.theme; else r.dataset.theme = theme;
+  r.style.setProperty('--scale', Math.min(1.5, size * (window.lwBig || 1)));
+  try { localStorage.setItem('lw.look', JSON.stringify({ theme, size })); } catch { /* cosmetic only */ }
+}
+
+export async function protect() {
+  try {
+    if (!navigator.storage?.persist) return null;
+    return (await navigator.storage.persisted()) || (await navigator.storage.persist());
+  } catch { return null; }
+}
+
+export const exportText = () => JSON.stringify({ app: 'lw-practice', saved: new Date().toISOString(), state: S });
+/** { state, saved } for a good backup, or { problem: 'newer' | 'other' }. */
+export function readBackup(text) {
+  let x;
+  try { x = JSON.parse(text); } catch { return { problem: 'other' }; }
+  if (x?.app !== 'lw-practice' || !x.state) return { problem: 'other' };
+  if (x.state.v > VERSION) return { problem: 'newer' };
+  const state = parse(JSON.stringify(x.state)), saved = Date.parse(x.saved);
+  return state ? { state, saved: Number.isFinite(saved) ? saved : 0 } : { problem: 'other' };
+}
+export function restore(state) { const rev = Math.max(S.rev, state.rev, written()); S = state; S.rev = rev; save(); look(); }
+export function wipe() { const { theme, size } = S.set, rev = Math.max(S.rev, written()); S = fresh(); S.rev = rev; S.set.theme = theme; S.set.size = size; save(); }

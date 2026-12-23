@@ -2,10 +2,59 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex">
 <title>LW Practice</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5a9bd;color:#2a0a17;font:600 1.3rem/1.4 system-ui,sans-serif;text-align:center;padding:2rem;box-sizing:border-box}</style>
+<meta name="description" content="Exam practice for ACCA Corporate and Business Law (LW, English variant): questions by topic, timed mocks and weak-point tracking. Works offline.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';style-src 'self' 'unsafe-inline';img-src 'self' data: blob:;connect-src 'self';base-uri 'none';form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LW Practice">
+<meta name="theme-color" media="(prefers-color-scheme:light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme:dark)" content="#17080f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<!--SPLASH-->
+<link rel="apple-touch-startup-image" href="splash/375x667@2-light.png" media="(device-width:375px) and (device-height:667px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait) and (prefers-color-scheme:light)">
+<link rel="apple-touch-startup-image" href="splash/375x667@2-dark.png" media="(device-width:375px) and (device-height:667px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait) and (prefers-color-scheme:dark)">
+<link rel="apple-touch-startup-image" href="splash/375x812@3-light.png" media="(device-width:375px) and (device-height:812px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:light)">
+<link rel="apple-touch-startup-image" href="splash/375x812@3-dark.png" media="(device-width:375px) and (device-height:812px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:dark)">
+<link rel="apple-touch-startup-image" href="splash/390x844@3-light.png" media="(device-width:390px) and (device-height:844px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:light)">
+<link rel="apple-touch-startup-image" href="splash/390x844@3-dark.png" media="(device-width:390px) and (device-height:844px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:dark)">
+<link rel="apple-touch-startup-image" href="splash/393x852@3-light.png" media="(device-width:393px) and (device-height:852px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:light)">
+<link rel="apple-touch-startup-image" href="splash/393x852@3-dark.png" media="(device-width:393px) and (device-height:852px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:dark)">
+<link rel="apple-touch-startup-image" href="splash/402x874@3-light.png" media="(device-width:402px) and (device-height:874px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:light)">
+<link rel="apple-touch-startup-image" href="splash/402x874@3-dark.png" media="(device-width:402px) and (device-height:874px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:dark)">
+<link rel="apple-touch-startup-image" href="splash/414x896@2-light.png" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait) and (prefers-color-scheme:light)">
+<link rel="apple-touch-startup-image" href="splash/414x896@2-dark.png" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait) and (prefers-color-scheme:dark)">
+<link rel="apple-touch-startup-image" href="splash/414x896@3-light.png" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:light)">
+<link rel="apple-touch-startup-image" href="splash/414x896@3-dark.png" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:dark)">
+<link rel="apple-touch-startup-image" href="splash/420x912@3-light.png" media="(device-width:420px) and (device-height:912px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:light)">
+<link rel="apple-touch-startup-image" href="splash/420x912@3-dark.png" media="(device-width:420px) and (device-height:912px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:dark)">
+<link rel="apple-touch-startup-image" href="splash/428x926@3-light.png" media="(device-width:428px) and (device-height:926px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:light)">
+<link rel="apple-touch-startup-image" href="splash/428x926@3-dark.png" media="(device-width:428px) and (device-height:926px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:dark)">
+<link rel="apple-touch-startup-image" href="splash/430x932@3-light.png" media="(device-width:430px) and (device-height:932px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:light)">
+<link rel="apple-touch-startup-image" href="splash/430x932@3-dark.png" media="(device-width:430px) and (device-height:932px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:dark)">
+<link rel="apple-touch-startup-image" href="splash/440x956@3-light.png" media="(device-width:440px) and (device-height:956px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:light)">
+<link rel="apple-touch-startup-image" href="splash/440x956@3-dark.png" media="(device-width:440px) and (device-height:956px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait) and (prefers-color-scheme:dark)">
+<link rel="preload" href="fonts/caslon-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+<script src="js/theme.js"></script>
 </head>
-<body><p>LW Practice is on its way.</p></body>
+<body>
+<!-- iOS 26 and later blur the top of an installed app unless a solid fixed bar is there from the start. -->
+<div id="cap" aria-hidden="true"></div>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main" tabindex="-1">
+  <div class="boot" role="status"><span class="boot-mark" aria-hidden="true">§</span><p>Opening your questions…</p></div>
+</main>
+<nav id="tabs" hidden aria-label="Main"></nav>
+<div id="say" class="sr" role="status" aria-live="polite"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript><p class="nojs">LW Practice needs JavaScript. Turn it on in your browser settings, then reload.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
 </html>
