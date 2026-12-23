@@ -10,7 +10,7 @@ export const AREAS = [
   { id: 'H', name: 'Fraud and crime', subs: { H1: 'Corporate crime' } },
 ];
 
-export const bank = { version: '', items: [], byId: new Map(), los: [], lo: new Map(), byLo: new Map(), cards: [], area: new Map() };
+export const bank = { version: '', items: [], byId: new Map(), los: [], lo: new Map(), byLo: new Map(), cards: [], area: new Map(), words: [], sides: [] };
 
 export function build(data) {
   bank.version = data.version;
@@ -30,13 +30,16 @@ export function build(data) {
     const items = bank.items.filter(x => x.area === a.id);
     return [a.id, { ...a, los, items }];
   }));
-  // Each case and figure in the notes doubles as a flashcard. A case that matters for two topics
-  // makes two cards, and both say which topic they are about.
+  bank.words = data.words || [];
+  bank.sides = data.sides || [];
+  // Each word, figure and case doubles as a flashcard. A case that matters for two topics makes
+  // two cards, and both say which topic they are about.
   const seen = new Map();
   bank.cards = [];
+  for (const w of bank.words) if (bank.lo.has(w.lo)) add('w', w.t, w.d, '', bank.lo.get(w.lo));
   for (const l of bank.los) {
-    for (const c of l.cases) add('c', c.n, c.r, c.f, l);
     for (const c of l.numbers) add('n', c.k, c.v, '', l);
+    for (const c of l.cases) add('c', c.n, c.r, c.f, l);
   }
   function add(kind, front, back, more, l) {
     const name = kind + ':' + front.toLowerCase().replace(/[^a-z0-9]+/g, '-'), twin = seen.get(name);

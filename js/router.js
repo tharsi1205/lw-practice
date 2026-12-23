@@ -1,11 +1,11 @@
 // Hash routes, so the iPhone's back swipe works: #today, #area-B, #point-B1c, #mock-1 …
-import { $, closeAll, closeSheet, icon, hush } from './ui.js';
+import { $, $$, closeAll, closeSheet, icon, hush, glideTo, untoast } from './ui.js';
 
-export const views = {};              // name -> (args) => { top, html, dock, dockCls, tab, full, title, cls, mount, unmount } or { redirect }
+export const views = {};              // name -> (args) => { top, html, dock, dockCls, tab, full, title, cls, mount, unmount, retap } or { redirect }
 export const act = { all: {} };       // view name -> { action: handler(button, event) }
 export let here = { name: '', args: [] };
-let live = null, ours = '', move = '';     // move: how the next screen slides in
-const scrolls = new Map(), stack = [];     // stack mirrors the browser history, so Back can go to the right place
+let live = null, ours = '', move = '', tab = '';     // move: how the next screen slides in. tab: the tab the student is in
+const scrolls = new Map(), stack = [];               // stack mirrors the browser history, so Back can go to the right place
 
 export const parse = h => { const [name, ...args] = (h || '').replace(/^#/, '').split('-'); return { name: Object.hasOwn(views, name) ? name : 'today', args }; };
 export function go(to, replace = false) {
@@ -13,10 +13,10 @@ export function go(to, replace = false) {
   ours = replace ? 'swap' : 'push';
   if (replace) location.replace('#' + to); else location.hash = to;
 }
-export const say = t => { const s = $('#say'); s.textContent = ''; setTimeout(() => { s.textContent = t; }, 60); };
 
 const TABS = [['today', 'Today'], ['practise', 'Practise'], ['mocks', 'Mocks'], ['progress', 'Progress']];
-/** Draw the current screen. how: 'push' or 'back' slides it in, 'fade' fades, '' swaps it without movement. */
+const nameOf = el => (el?.dataset?.act ? JSON.stringify(el.dataset) : '');
+/** Draw the current screen. how: 'push' or 'back' slides it in, '' swaps it without movement. keep: stay at the same place on it, on the same button. */
 export function render({ keep = false, how = '' } = {}) {
   const at = parse(location.hash);
   let v;
@@ -25,17 +25,25 @@ export function render({ keep = false, how = '' } = {}) {
   hush();
   live?.unmount?.();
   here = at; live = v;
-  const main = $('#main'), y = window.scrollY;
+  const main = $('#main'), y = window.scrollY, held = keep && nameOf(document.activeElement);
   main.className = `${v.full ? 'full ' : ''}${v.cls || ''}`;
   main.innerHTML = `${v.top || ''}<div class="page ${how}">${v.html}</div>${v.dock ? `<div class="bar pad ${v.dockCls || ''}"><div class="in" id="bar">${v.dock}</div></div>` : ''}`;
   document.title = v.title ? `${v.title} | LW Practice` : 'LW Practice';
   const nav = $('#tabs');
   nav.hidden = !!v.full;
-  if (!v.full) nav.innerHTML = `<div class="in">${TABS.map(([id, name]) => `<button data-act="tab" data-to="${id}" ${(v.tab || at.name) === id ? 'aria-current="page"' : ''}>${icon(id)}<span>${name}</span></button>`).join('')}</div>`;
+  // A topic opened from Progress is still in Progress, so the tab only changes on a tab's own screen.
+  if (TABS.some(t => t[0] === at.name) || !tab) tab = v.tab || at.name;
+  if (!v.full) nav.innerHTML = `<div class="in">${TABS.map(([id, name]) => `<button data-act="tab" data-to="${id}" ${tab === id ? 'aria-current="page"' : ''}>${icon(id)}<span>${name}</span></button>`).join('')}</div>`;
   v.mount?.(main);
   if (keep) window.scrollTo(0, y);
+  if (held) $$('[data-act]', main).find(b => nameOf(b) === held)?.focus({ preventScroll: true });
   headline();
 }
+/** Put the focus on a screen's heading, so that it is read out from the top. */
+function fromTop() { const h = $('#main h1'); if (h) h.tabIndex = -1; (h || $('#main')).focus({ preventScroll: true }); }
+/** Show the next of several things on the same screen, such as the next question, from the top. */
+export function turn(how = 'push') { untoast(); render({ how }); window.scrollTo(0, 0); fromTop(); }
+
 /** The title moves into the top bar once the big heading has scrolled under it. */
 function headline() {
   const top = $('#main > .top'), h = $('#main h1');
@@ -52,11 +60,11 @@ function onHash(e) {
   else if (back && stack[stack.length - 2] === to) stack.pop();
   else stack.push(to);
   // A swipe back already has its own animation, so only the Back button gets one of ours.
-  const how = move || (back ? '' : 'push');
+  const how = move === 'none' ? '' : move || (back ? '' : 'push');
   ours = move = '';
   render({ how });
   window.scrollTo(0, back ? scrolls.get(to) || 0 : 0);
-  $('#main').focus({ preventScroll: true });
+  fromTop();
 }
 let lastY = 0;
 export function start() {
@@ -75,8 +83,8 @@ export function start() {
 }
 act.all = {
   go: b => go(b.dataset.to),
-  tab: b => (parse(location.hash).name === b.dataset.to ? window.scrollTo({ top: 0, behavior: 'smooth' }) : (move = 'fade', go(b.dataset.to))),
-  // Back to the parent screen. Uses real history when that is where we came from.
-  back: b => { move = 'back'; if (stack[stack.length - 2] === b.dataset.to) history.back(); else go(b.dataset.to, true); },
+  tab: b => { if (here.name === b.dataset.to) { live.retap?.(); glideTo(0); } else { move = 'none'; go(b.dataset.to); } },
+  // Back to the screen before this one. A finished session or test isn't somewhere to go back to.
+  back: b => { move = 'back'; const prev = stack[stack.length - 2]; if (prev && !/^(play|sit|deck|welcome)/.test(prev)) history.back(); else go(b.dataset.to, true); },
   'close-sheet': () => closeSheet(),
 };

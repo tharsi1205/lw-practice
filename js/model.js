@@ -80,7 +80,7 @@ const K = 1.5, FADE = .8, LEARN = .03;
 let memo = { ev: null, n: -1, rev: -1 };
 export function outcomes(S) {
   if (memo.ev === S.ev && memo.n === S.ev.length && memo.rev === S.rev) return memo.v;
-  const v = new Map(bank.los.map(l => [l.id, { id: l.id, n: 0, right: 0, s: 0, w: 0, last: 0, lastOk: 0, luck: 0, state: 'none', seen: new Set() }]));
+  const v = new Map(bank.los.map(l => [l.id, { id: l.id, n: 0, right: 0, s: 0, w: 0, last: 0, lastOk: 0, luck: 0, state: 'none', run: [], seen: new Set() }]));
   let got = 1.8, met = 6; // right on the first try at a point: a guess (.3) to begin with, then the student's own record
   // Recent answers count most. Every explanation read adds a little.
   const strength = o => Math.min(1, (o.s + got / met * K) / (o.w + K) + LEARN * o.w);
@@ -93,7 +93,7 @@ export function outcomes(S) {
     o.s = o.s * FADE + weight * (ok ? (guess ? .4 : 1) : 0);
     o.luck = o.luck * FADE + weight * (ok && guess ? .6 : 0);
     o.w = o.w * FADE + weight;
-    o.n++; o.right += ok; o.last = t; o.lastOk = ok;
+    o.n++; o.right += ok; o.last = t; o.lastOk = ok; o.run = [...o.run, ok].slice(-5);
     const m = strength(o); // a label comes off later than it goes on, so it doesn't flicker
     o.state = o.n >= 4 && m >= (o.state === 'strong' ? .75 : .85) ? 'strong' : o.n >= 2 && m < (o.state === 'weak' ? .6 : .5) ? 'weak' : 'mid';
   }
@@ -106,8 +106,12 @@ export function outcomes(S) {
   memo = { ev: S.ev, n: S.ev.length, rev: S.rev, v };
   return v;
 }
-export const STATE = { none: 'Not started', weak: 'Weak', mid: 'Getting there', strong: 'Strong' };
-export const stateLabel = o => (o.state === 'mid' && o.n < 3 ? 'Just started' : STATE[o.state]);
+export const STATE = { none: 'Not started', begun: 'Just started', weak: 'Weak', mid: 'Getting there', strong: 'Strong' };
+/** The label a topic carries. One or two answers are too few to say more than that it has been started. */
+export const label = o => (o.state === 'mid' && o.n < 3 ? 'begun' : o.state);
+export const met = S => [...outcomes(S).values()].filter(o => o.n).length;
+/** Questions answered so far. A scenario counts as one. */
+export const answered = S => Object.values(S.days).reduce((n, d) => n + d.n, 0);
 
 /** 0 to 1: how much of the whole syllabus is secure. */
 export function secure(S, area) {
@@ -116,19 +120,19 @@ export function secure(S, area) {
 }
 /** Estimated mark if the exam were today, or null until there is enough to go on. */
 export function estimate(S) {
-  if (S.ev.length < ENOUGH) return null;
+  if (answered(S) < ENOUGH) return null;
   const read = s => { const v = outcomes(s); return AREAS.reduce((n, a) => { const los = bank.area.get(a.id).los; return n + SHARE[a.id] * los.reduce((k, l) => k + v.get(l.id).chance, 0) / los.length; }, 0); };
   // Mocks are the nearest thing to the exam: move towards them by how far off this figure was before each one. More mocks, more weight.
   const sat = S.mocks.filter((m, i) => m.k !== 'short' && S.mocks.findIndex(x => x.k === m.k) === i);
   const miss = sat.reduce((n, m) => n + scoreMock(m).pct / 100 - read({ ...S, ev: S.ev.filter(e => e[0] < m.t) }), 0);
   return Math.round(Math.min(1, read(S) + miss / (sat.length + 4)) * 100);
 }
-export function weakest(S, count = 3, area) {
-  return [...outcomes(S).values()]
-    .filter(o => (!area || o.id[0] === area) && o.n >= 2 && o.right < o.n && o.mastery < .7)
-    .map(o => [(1 - o.mastery) / Math.sqrt(Math.min(o.n, 8)), o])
-    .sort((a, b) => b[0] - a[0]).slice(0, count).map(x => x[1]);
-}
+/** The estimate is rough until about half the topics have been started. */
+export const rough = S => met(S) * 2 < bank.los.length;
+/** Topics whose only answer so far is wrong: too soon to call them weak. */
+export const missedFirst = S => [...outcomes(S).values()].filter(o => o.n === 1 && !o.right).length;
+/** Weakest topics first. It takes two answers to call a topic weak. */
+export const weakest = (S, count = 3) => [...outcomes(S).values()].filter(o => o.n >= 2 && o.right < o.n && o.mastery < .7).sort((a, b) => a.mastery - b.mastery || a.n - b.n).slice(0, count);
 export function streak(S, now = Date.now()) {
   let n = 0, i = S.days[dayKey(now)]?.n ? 0 : 1;
   while (S.days[dayKey(midnight(now, -i))]?.n) { n++; i++; }
@@ -147,6 +151,15 @@ export function outlook(S, now = Date.now()) {
   return { unseen, total: pool.length, ready: need <= left ? midnight(now, need) : 0, reach: Math.min(pool.length, Math.round((pool.length - unseen + left * S.set.goal * share) / 10) * 10), better: GOALS.find(g => g > S.set.goal && days(g) <= left) || 0 };
 }
 const NEW_SHARE = 1 - REPEAT;
+const MOCK_DAYS = [13, 9, 5, 2]; // days before the exam
+/** The best day for each mock still to sit, as { k, t, due }. With less time left they are spread over what there is, no more than one a day. */
+export function mockDates(S, now = Date.now()) {
+  const togo = daysTo(S.set.exam, now), left = MOCKS.filter(k => !mockDone(S, k)), today = S.mocks.some(m => m.k !== 'short' && dayKey(m.t) === dayKey(now));
+  const ideal = MOCK_DAYS.slice(-left.length), from = Math.min(ideal[0], (togo ?? 0) - (today ? 1 : 0));
+  if (!left.length || from < 1) return [];
+  const to = Math.max(1, Math.min(2, from - left.length + 1)), days = from === ideal[0] ? ideal : left.map((_, i) => Math.round(from - i * (from - to) / Math.max(1, left.length - 1)));
+  return [...new Set(days)].map((d, i) => ({ k: left[i], t: midnight(now, togo - d), due: d === togo }));
+}
 export const snapshot = S => { const e = estimate(S); if (e != null) S.est[dayKey()] = e; };
 
 /* ---- choosing questions ---- */
@@ -168,70 +181,89 @@ export function shuffled(a, seed) {
 /** Order in which a part's options are shown. Stable for one seed, so a resumed question looks the same. */
 export const optionOrder = (item, i, seed) => { const n = item.parts[i].o?.length || 0, a = [...Array(n).keys()]; return item.parts[i].f ? a : shuffled(a, `${seed}/${item.id}/${i}`); };
 
+const level = x => x.d * 2 + x.m; // simplest first
+/** How much of a scenario is on topics the student has not started. */
+const unmet = (x, v) => x.los.filter(l => !v.get(l).n).length / x.los.length;
+/** Order for a session. First looks at a topic stay together and follow the syllabus, everything else is mixed in between, scenarios come last. */
+function arrange(S, xs, seed) {
+  const v = outcomes(S), first = new Map(), rest = [];
+  for (const x of xs) if (!isScenario(x)) { const l = x.los[0]; if (v.get(l).n || S.q[x.id]?.n) rest.push([x]); else first.set(l, [...(first.get(l) || []), x]); }
+  const looks = bank.los.filter(l => first.has(l.id)).map(l => first.get(l.id).sort((a, b) => level(a) - level(b))), others = shuffled(rest, seed + 'b');
+  const turns = shuffled([...looks.map(() => looks), ...others.map(() => others)], seed + 'c');
+  return [...turns.flatMap(from => from.shift()), ...xs.filter(isScenario)].map(x => x.id);
+}
+
 export function choose(S, o, now = Date.now()) {
-  const seed = o.seed ?? now;
+  const seed = o.seed ?? now, v = outcomes(S);
   let pool = open(S);
   if (o.area) pool = pool.filter(x => x.area === o.area);
-  if (o.sub) pool = pool.filter(x => x.los.some(l => l.startsWith(o.sub)));
-  if (o.lo) pool = pool.filter(x => x.los.includes(o.lo));
+  if (o.lo) pool = pool.filter(x => x.los.includes(o.lo) && (!isScenario(x) || x.los.every(l => l === o.lo || v.get(l).n))); // no scenario on rules they haven't met
   if (o.type === '1' || o.type === '2') pool = pool.filter(x => !isScenario(x) && x.m === +o.type);
   if (o.type === 'scenario') pool = pool.filter(isScenario);
   if (o.source === 'missed') pool = pool.filter(x => S.q[x.id]?.w);
   if (o.source === 'flagged') pool = pool.filter(x => S.q[x.id]?.f);
   if (o.source === 'new') pool = pool.filter(x => !S.q[x.id]?.n);
-  const rank = x => { const q = S.q[x.id]; return !q?.n ? 0 : q.w ? 1 : isDue(q, now) ? 2 : 3 + (q.l || 0) / 1e14; };
-  const picked = shuffled(pool, seed).map(x => [rank(x), x]).sort((a, b) => a[0] - b[0]).slice(0, o.n || 10).map(x => x[1]);
-  return shuffled(picked, seed + 'b').sort((a, b) => isScenario(a) - isScenario(b)).map(x => x.id);
+  // Unseen questions first: topics in turn from the least practised, simplest question first. Then mistakes, then what is due.
+  const turn = new Map(), nth = x => { const k = x.los[0], i = turn.get(k) || 0; turn.set(k, i + 1); return i; };
+  const rank = x => { const q = S.q[x.id]; return q?.n ? (q.w ? 2 : isDue(q, now) ? 3 : 4 + (q.l || 0) / 1e14) : isScenario(x) ? .5 + unmet(x, v) : (v.get(x.los[0]).n + nth(x)) / 1e3; };
+  const picked = shuffled(pool, seed).sort((a, b) => level(a) - level(b)).map(x => [rank(x), x]).sort((a, b) => a[0] - b[0]).slice(0, o.n || 10).map(x => x[1]);
+  return arrange(S, picked, seed);
 }
 export const poolSize = (S, o) => choose(S, { ...o, n: 1e6 }).length;
 
-/** Today's session: what is due, then weak spots, then new ground. */
+/** The daily session: weak spots, what is due, then new ground. */
 export function smart(S, n = 20, now = Date.now(), seed = now) {
-  const all = open(S), single = all.filter(x => !isScenario(x)), v = outcomes(S);
+  const all = open(S), mixed = shuffled(all, seed), single = mixed.filter(x => !isScenario(x)).sort((a, b) => level(a) - level(b)), v = outcomes(S);
   const out = new Map(), count = { review: 0, weak: 0, fresh: 0 };
   const take = (x, why) => { if (out.size < n && x && !out.has(x.id)) { out.set(x.id, why); count[why]++; } };
-  const fresh = lo => shuffled(single.filter(x => x.los[0] === lo && !S.q[x.id]?.n && !out.has(x.id)), seed);
+  const unseen = lo => single.filter(x => x.los[0] === lo && !S.q[x.id]?.n && !out.has(x.id));
 
-  const due = single.filter(x => isDue(S.q[x.id], now)).sort((a, b) => (S.q[b.id].w ? 1 : 0) - (S.q[a.id].w ? 1 : 0) || S.q[a.id].d - S.q[b.id].d);
-  due.slice(0, Math.ceil(n * REPEAT)).forEach(x => take(x, 'review'));
+  // Weak spots: unseen questions, one on each of the three weakest topics, then on those where another answer should help most.
+  const worst = weakest(S, 3), help = o => (1 - o.mastery) / Math.sqrt(Math.min(o.n, 8)), pick = (o, k) => unseen(o.id).slice(0, k).forEach(x => { if (count.weak < Math.ceil(n * .3)) take(x, 'weak'); });
+  worst.forEach(o => pick(o, 1));
+  weakest(S, 88).sort((a, b) => help(b) - help(a)).slice(0, 8).forEach(o => pick(o, 2));
 
-  let left = Math.ceil(n * .3);
-  for (const o of weakest(S, 8)) for (const x of fresh(o.id).slice(0, 2)) if (left > 0) { take(x, 'weak'); left--; }
+  // Reviews: what is due, longest wait first. A topic among the three worst with nothing unseen left always gets one.
+  const late = (a, b) => (S.q[b.id].w || 0) - (S.q[a.id].w || 0) || S.q[a.id].d - S.q[b.id].d, due = single.filter(x => isDue(S.q[x.id], now)).sort(late);
+  const old = worst.filter(o => ![...out.keys()].some(id => bank.byId.get(id).los[0] === o.id)).map(o => single.filter(x => x.los[0] === o.id && S.q[x.id]?.l < midnight(now)).sort(late)[0]);
+  old.forEach(x => x && take(x, 'weak'));
+  due.filter(x => !out.has(x.id)).slice(0, Math.ceil(n * REPEAT) - old.filter(Boolean).length).forEach(x => take(x, 'review'));
 
   // One scenario once an area has had some practice.
-  let scene = null;
   if (n >= 10) {
     const ready = AREAS.map(a => a.id).filter(a => [...v.values()].filter(o => o.id[0] === a).reduce((k, o) => k + o.n, 0) >= 10);
-    const pool = shuffled(all.filter(x => isScenario(x) && ready.includes(x.area)), seed), unseen = pool.filter(x => !S.q[x.id]?.n);
+    const pool = mixed.filter(x => isScenario(x) && ready.includes(x.area)), fresh = pool.filter(x => !S.q[x.id]?.n).sort((a, b) => unmet(a, v) - unmet(b, v));
     // One from what they are studying now if there is one, then any unseen one, then the one missed longest ago.
-    scene = unseen.find(x => S.set.focus.includes(x.area)) || unseen[0] || pool.filter(x => S.q[x.id].w).sort((a, b) => S.q[a.id].l - S.q[b.id].l)[0];
-    if (scene) { const why = S.q[scene.id]?.n ? 'review' : 'fresh'; out.set(scene.id, why); count[why]++; }
+    const x = fresh.find(x => S.set.focus.includes(x.area)) || fresh[0] || pool.filter(x => S.q[x.id].w).sort((a, b) => S.q[a.id].l - S.q[b.id].l)[0];
+    if (x) take(x, S.q[x.id]?.n ? 'review' : 'fresh');
   }
 
-  // New ground: least-practised points first, one question each, areas in turn by what has been seen of them so far.
-  const ground = (areas, upto) => {
-    const queues = areas.map(a => ({ share: SHARE[a.id], given: bank.area.get(a.id).items.filter(x => S.q[x.id]?.n || out.has(x.id)).length, los: bank.area.get(a.id).los.map((l, i) => [v.get(l.id).n * 100 + i, l.id]).sort((x, y) => x[0] - y[0]).map(x => x[1]) }));
+  // New ground. Topics not met yet come in syllabus order, a pair of questions each if there is time for that.
+  const togo = daysTo(S.set.exam, now), gap = lo => !v.get(lo).n;
+  const pair = togo == null || bank.los.filter(l => gap(l.id)).length * 2 < togo / 2 * S.set.goal * .6 ? 2 : 1;
+  const meet = (los, upto) => { for (const l of los) if (gap(l.id)) for (const x of unseen(l.id).slice(0, pair)) if (out.size < upto) take(x, 'fresh'); };
+  // After that the least practised first, one question each, areas in turn by what has been seen of them so far.
+  const ground = (los, upto) => {
+    const queues = AREAS.map(a => ({ share: SHARE[a.id], given: bank.area.get(a.id).items.filter(x => S.q[x.id]?.n || out.has(x.id)).length, los: los.filter(l => l.id[0] === a.id).map((l, i) => [v.get(l.id).n * 100 + i, l.id]).sort((x, y) => x[0] - y[0]).map(x => x[1]) }));
     while (out.size < upto) {
       const q = queues.filter(x => x.los.length).sort((a, b) => a.given / a.share - b.given / b.share)[0];
       if (!q) break;
-      const lo = q.los.shift(), xs = fresh(lo);
+      const lo = q.los.shift(), xs = unseen(lo);
       take(xs[0], 'fresh');
       if (xs.length > 1) q.los.push(lo);
       q.given += xs.length ? 1 : .01;
     }
   };
-  if (S.set.focus.length) { // most of it from what they are studying now, the rest keeps earlier areas going
-    const now = AREAS.filter(a => S.set.focus.includes(a.id)), met = AREAS.filter(a => bank.area.get(a.id).los.some(l => v.get(l.id).n));
-    ground(now, out.size + Math.ceil((n - out.size) * .6)); ground(met.length ? met : now, n);
+  const mine = bank.los.filter(l => S.set.focus.includes(l.id[0]));
+  if (mine.length) { // most of it from what they are studying now, the rest keeps topics they have started elsewhere going
+    const others = bank.los.filter(l => !mine.includes(l) && !gap(l.id)), upto = others.length ? out.size + Math.ceil((n - out.size) * .6) : n;
+    meet(mine, upto); ground(mine, upto); ground(others, n);
   }
-  ground(AREAS, n);
+  meet(bank.los, n); ground(bank.los, n);
   due.forEach(x => take(x, 'review'));
-  shuffled(single, seed).sort((a, b) => (S.q[a.id]?.l || 0) - (S.q[b.id]?.l || 0)).forEach(x => take(x, S.q[x.id]?.n ? 'review' : 'fresh'));
+  [...single].sort((a, b) => (S.q[a.id]?.l || 0) - (S.q[b.id]?.l || 0)).forEach(x => take(x, S.q[x.id]?.n ? 'review' : 'fresh'));
 
-  // Reviews are mixed up; new questions on one point stay together, which suits a first look at it.
-  const groups = new Map();
-  for (const [id, why] of out) { const k = why === 'review' ? id : bank.byId.get(id).los[0]; groups.set(k, [...(groups.get(k) || []), id]); }
-  const ids = shuffled([...groups.values()], seed + 'c').flat().sort((a, b) => isScenario(bank.byId.get(a)) - isScenario(bank.byId.get(b)));
+  const ids = arrange(S, [...out.keys()].map(id => bank.byId.get(id)), seed);
   return { ids, count, minutes: minutes(S, ids) };
 }
 /** Likely length of a practice session: the student's own pace once there is one, plus time to read the answers. */
