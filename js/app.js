@@ -4,19 +4,21 @@ import { S, load as loadState, save, flush, protect, listen, catchUp, exportText
 import { $, toast, ask } from './ui.js';
 import { dayKey, refit, toggleFlag } from './model.js';
 import { views, act, start, render, here } from './router.js';
-import { showNotes, showFacts } from './question.js';
+import { showNotes, showFacts, jot } from './question.js';
 import { toggleTerm, setFlag } from './parts.js';
 import { play, done, look, query } from './player.js';
 import { mocks, mock, sit, result, review } from './mock.js';
 import { today } from './today.js';
 import { practise, area, point } from './practise.js';
-import { words, sides, side, figures, traps, cards, deck } from './revise.js';
+import { words, sides, side, figures, traps, notes, cards, deck } from './revise.js';
+import { exam } from './exam.js';
 import { progress } from './progress.js';
 import { settings, backup, install, welcome } from './settings.js';
 
-Object.assign(views, { today, practise, area, point, words, sides, side, figures, traps, cards, deck, progress, settings, backup, install, welcome, play, done, look, mocks, mock, sit, result, review });
+Object.assign(views, { today, practise, area, point, words, sides, side, figures, traps, notes, cards, deck, progress, settings, backup, install, welcome, play, done, look, mocks, mock, sit, result, review, exam });
 Object.assign(act.all, {
   notes: b => showNotes(b.dataset.lo),
+  jot: b => jot(b.dataset.lo, () => render({ keep: true })),
   facts: b => showFacts(bank.byId.get(b.dataset.id)),
   term: toggleTerm,
   query: b => query(b.dataset.id),

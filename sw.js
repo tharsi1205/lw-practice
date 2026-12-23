@@ -1,10 +1,10 @@
 // Keeps the whole app on the phone so it opens and works with no connection.
-const VERSION = 'f83e5f1c4a', CACHE = 'lw-' + VERSION;
+const VERSION = 'af50a2bae2', CACHE = 'lw-' + VERSION;
 // Each file with the start of its SHA-256 sum. A new version is only kept once every file matches,
 // so a half-finished update can never replace a working one.
 const FILES = {
  "./": "dea61c6ac6bf1e8a",
- "css/app.css": "604695d685e41d69",
+ "css/app.css": "e8ad0acef8833e3d",
  "data/bank.json": "7fceb0f55e863234",
  "fonts/caslon-500.woff2": "e1615d5fc61e712f",
  "fonts/caslon-600.woff2": "fe710bb4cd762b02",
@@ -13,22 +13,23 @@ const FILES = {
  "icons/icon-512.png": "109d454856e0fdb1",
  "icons/icon-maskable.png": "29a98cad4ab6157a",
  "index.html": "dea61c6ac6bf1e8a",
- "js/app.js": "4e856dcfa273295d",
+ "js/app.js": "3d8b5aa59c32d25b",
  "js/bank.js": "db0d5a1c191bbce8",
- "js/mock.js": "cf03284af97ba0ad",
+ "js/exam.js": "4b4a538e060b2ba0",
+ "js/mock.js": "6048532cb250de44",
  "js/model.js": "743d88b4a719f806",
- "js/parts.js": "912e39ecc9725801",
+ "js/parts.js": "f0005d147207b71f",
  "js/player.js": "7a5a8cf0425fc0d7",
- "js/practise.js": "e05c68f0e2b74279",
+ "js/practise.js": "01c77879ccfbc8b6",
  "js/progress.js": "3ab6f5ed324142c7",
- "js/question.js": "cbadbb4512ce56bc",
- "js/revise.js": "22832ad3028300a2",
+ "js/question.js": "00b3705af924da1c",
+ "js/revise.js": "11e8dc548134a33d",
  "js/router.js": "e25a59104fc848d9",
  "js/settings.js": "5bddbd6b62508ed5",
- "js/store.js": "601e1b59b3ef7a2e",
+ "js/store.js": "11409742fa6494b8",
  "js/theme.js": "2eaf291f94da0ae5",
- "js/today.js": "c30a464a48028572",
- "js/ui.js": "ef810c382b58b2c2",
+ "js/today.js": "da0f4448ad103c4b",
+ "js/ui.js": "553d261e3c2c50fc",
  "manifest.webmanifest": "2ef9eee03070cc8f"
 };
 

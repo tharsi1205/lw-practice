@@ -5,6 +5,7 @@ import * as M from './model.js';
 import { $, esc, icon, tape, sheet, closeAll, closeSheet, ask, toast, clock, mins, when, plural, topbar, hush, longDay } from './ui.js';
 import { itemHTML, answerTap, showFacts, marksText } from './question.js';
 import { flagButton, setFlag } from './parts.js';
+import { examRow } from './exam.js';
 import { go, act, render, turn, here } from './router.js';
 import { begin, changed } from './player.js';
 
@@ -25,7 +26,8 @@ export function mocks() {
     top: topbar({ title: 'Mocks' }),
     html: `<div class="pad"><header class="head"><h1>Mocks</h1><p>Two hours and 100 marks, laid out like the real exam: 45 short questions, then 5 scenarios. The questions in these four papers don’t appear in practice until you’ve sat them.</p></header>
 <div class="rows">${M.MOCKS.map(row).join('')}</div>
-<section class="block"><h2>Short on time?</h2><div class="rows">${row('short')}</div><p class="small muted gap-s">A quarter-length test at exam pace, made fresh each time from practice questions.</p></section></div>`,
+<section class="block"><h2>Short on time?</h2><div class="rows">${row('short')}</div><p class="small muted gap-s">A quarter-length test at exam pace, made fresh each time from practice questions.</p></section>
+<section class="block"><h2>The real thing</h2><div class="rows">${examRow()}</div></section></div>`,
   };
 }
 
@@ -106,10 +108,15 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && he
 addEventListener('hashchange', () => setTimeout(() => { if (here.name !== 'sit') keepAwake(false); }));
 
 const status = (m, id) => { const x = bank.byId.get(id), a = m.ans[id]; return M.allAnswered(x, a) ? 'done' : x.parts.some((p, i) => M.isStarted(p, a?.[i])) ? 'part-done' : ''; };
+/** How the time is going, by the marks answered so far. */
+function pace(m) {
+  const used = m.total - m.left, done = m.ids.reduce((n, id) => n + (status(m, id) === 'done' ? bank.byId.get(id).m : 0), 0), off = Math.round(done * M.MINUTES_PER_MARK - used / 60);
+  return S.set.hideClock || used < 300 ? '' : Math.abs(off) < 3 ? ' You’re on time.' : ` You’re about ${Math.abs(off)} minutes ${off > 0 ? 'ahead' : 'behind'}.`;
+}
 function map() {
   const m = S.mock, cell = (id, i) => { const s = status(m, id); return `<button class="${s} ${i === m.i ? 'here' : ''} ${m.flags[id] ? 'flag' : ''}" data-jump="${i}" aria-label="Question ${i + 1}, ${s === 'done' ? 'answered' : s ? 'part answered' : 'not answered'}${m.flags[id] ? ', flagged' : ''}">${i + 1}</button>`; };
   const cut = m.ids.findIndex(id => M.isScenario(bank.byId.get(id))), left = m.ids.filter(id => status(m, id) !== 'done').length, fl = Object.keys(m.flags).length;
-  const d = sheet('All questions', `<p class="muted">${left ? `${plural(left, 'question')} not finished` : 'Every question answered'}${fl ? `, ${fl} flagged` : ''}.</p><h3 class="gap-t">Section A</h3><div class="navgrid">${m.ids.slice(0, cut).map(cell).join('')}</div><h3 class="gap-t">Section B</h3><div class="navgrid">${m.ids.slice(cut).map((id, i) => cell(id, i + cut)).join('')}</div><p class="key" aria-hidden="true"><span><i class="done"></i>Answered</span><span><i class="part-done"></i>Part answered</span><span><i></i>Not answered</span></p>`, { foot: '<button class="btn" data-x="submit">Submit</button>' });
+  const d = sheet('All questions', `<p class="muted">${left ? `${plural(left, 'question')} not finished` : 'Every question answered'}${fl ? `, ${fl} flagged` : ''}.${left ? pace(m) : ''}</p><h3 class="gap-t">Section A</h3><div class="navgrid">${m.ids.slice(0, cut).map(cell).join('')}</div><h3 class="gap-t">Section B</h3><div class="navgrid">${m.ids.slice(cut).map((id, i) => cell(id, i + cut)).join('')}</div><p class="key" aria-hidden="true"><span><i class="done"></i>Answered</span><span><i class="part-done"></i>Part answered</span><span><i></i>Not answered</span></p>`, { foot: '<button class="btn" data-x="submit">Submit</button>' });
   d.addEventListener('click', async e => {
     const j = e.target.closest('[data-jump]');
     if (j) { closeSheet(); m.i = +j.dataset.jump; save(); turn(''); return; }

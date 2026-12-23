@@ -13,6 +13,7 @@ export const fresh = () => ({
   mocks: [],      // finished mocks with their answers and marks
   cards: {},      // flashcard schedule
   reports: [],    // problems the student has noted with questions
+  notes: {},      // the student's own note on a topic: x the words, t when
   cur: null,      // practice session in progress
   mock: null,     // mock in progress
   backup: 0,      // time of the last saved backup
@@ -103,6 +104,7 @@ function clean(x) {
     mocks: list(x.mocks).filter(m => isObj(m) && isKind(m.k)).map(m => ({ ...m, t: num(m.t), used: num(m.used), ids: list(m.ids).filter(i => str(i)), ans: map(m.ans, answers), flags: obj(m.flags), seed: str(m.seed), ...(m.got && { got: map(m.got, g => (Array.isArray(g) ? [num(g[0]), num(g[1], 1, 1)] : null)) }) })),
     cards: map(x.cards, c => (isObj(c) ? { b: num(c.b), d: num(c.d) } : null)),
     reports: list(x.reports).filter(r => isObj(r) && str(r.id)).map(r => ({ id: r.id, note: str(r.note), t: num(r.t) })),
+    notes: map(x.notes, n => (isObj(n) && str(n.x).trim() ? { x: n.x.trim().slice(0, 3000), t: num(n.t) } : null)),
     cur: cur && list(cur.ids).length ? { ...cur, ids: cur.ids.filter(i => str(i)), i: num(cur.i), res: list(cur.res).map(result).filter(Boolean), ans: answers(cur.ans), shown: !!cur.shown, t: num(cur.t), started: num(cur.started), sec: num(cur.sec) } : null,
     mock: mock && list(mock.ids).length ? { ...mock, ids: mock.ids.filter(i => str(i)), i: num(mock.i), ans: map(mock.ans, answers), flags: obj(mock.flags), left: num(mock.left, -60, 60), total: num(mock.total, 1, 7200), seed: str(mock.seed), t: num(mock.t) } : null,
   };

@@ -44,11 +44,15 @@ const ALL = { 2: 'Both', 3: 'All three', 4: 'All four' };
 export function versus({ cols = [], rows, steps, note }, h = 'h3') {
   const cells = vals => { const m = new Map(); vals.forEach((v, i) => m.set(v, [...(m.get(v) || []), cols[i]])); return [...m]; };
   const body = steps ? `<ol class="ladder">${rows.map(([k, v]) => `<li><b>${esc(k)}</b>${esc(v)}</li>`).join('')}</ol>`
-    : !cols.length ? `<div class="fit"><dl class="same">${rows.map(([k, ...v]) => `<div><dt>${esc(k.replace(/(\d) /g, '$1\u00a0'))}</dt>${v.map(x => `<dd>${esc(x)}</dd>`).join('')}</div>`).join('')}</dl></div>`
+    : !cols.length ? `<div class="sizer"><dl class="same">${rows.map(([k, ...v]) => `<div><dt>${esc(k.replace(/(\d) /g, '$1\u00a0'))}</dt>${v.map(x => `<dd>${esc(x)}</dd>`).join('')}</div>`).join('')}</dl></div>`
       : cols.length === 2 ? `<table class="versus"><thead><tr>${cols.map(c => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(([k, a, b]) => `<tr class="k"><th scope="rowgroup" colspan="2">${esc(k)}</th></tr><tr>${a === b ? `<td colspan="2">${ALL[2]}: ${esc(a[0].toLowerCase() + a.slice(1))}</td>` : `<td>${esc(a)}</td><td>${esc(b)}</td>`}</tr>`).join('')}</tbody></table>`
         : rows.map(([k, ...vals]) => `<div class="versus-many"><${h}>${esc(k)}</${h}><dl>${cells(vals).map(([v, who]) => `<div><dt>${who.length === cols.length ? ALL[who.length] : who.map(esc).join(', ')}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>`).join('');
   return body + (note ? `<p class="keep"><b>Remember</b> ${esc(note)}</p>` : '');
 }
+
+/* ---- the student's own note on a topic ---- */
+export const ownNote = lo => S.notes[lo]?.x || '';
+export const noteHTML = (lo, after = '') => (ownNote(lo) ? `<div class="keep own"><b>Your note</b><p>${esc(ownNote(lo))}</p>${after}</div>` : '');
 
 /* ---- topics ---- */
 export const stateTag = o => `<span class="state ${M.label(o)}">${M.STATE[M.label(o)]}</span>`;

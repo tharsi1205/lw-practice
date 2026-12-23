@@ -4,7 +4,7 @@ import { S, save } from './store.js';
 import * as M from './model.js';
 import { $, $$, esc, icon, tape, toast, plural, topbar } from './ui.js';
 import { figureHTML, wordHTML } from './question.js';
-import { versus } from './parts.js';
+import { versus, ownNote } from './parts.js';
 import { go, act, render, turn, here } from './router.js';
 
 const page = (title, intro, body) => ({
@@ -41,6 +41,9 @@ export function words() {
 }
 export const figures = () => page('Figures', 'Every time limit, majority and amount in the key rules.', byArea(l => (l.numbers.length ? `<div class="under">${topicLink(l)}<dl class="figs">${l.numbers.map(figureHTML).join('')}</dl></div>` : '')));
 export const traps = () => page('Common mistakes', 'Where marks are easily lost, topic by topic.', byArea(l => (l.trap ? `<div class="under">${topicLink(l)}<p>${esc(l.trap)}</p></div>` : '')));
+
+export const notes = () => page('Your notes', 'What you’ve written, topic by topic.', byArea(l => (ownNote(l.id) ? `<div class="under own">${topicLink(l)}<p>${esc(ownNote(l.id))}</p></div>` : ''))
+  || '<p>Nothing here yet. Open any topic’s key rules and tap “Add your own note”. Putting a rule in your own words is one of the best ways to remember it.</p>');
 
 /* ---- side by side ---- */
 const sideRow = (x, how) => `<button class="row" data-act="${how}" data-to="side-${x.id}"><span class="t">${esc(x.title)}</span><span class="s">${esc(x.intro)}</span><span class="r">${icon('next')}</span></button>`;

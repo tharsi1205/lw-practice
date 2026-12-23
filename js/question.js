@@ -3,7 +3,8 @@
 import { bank } from './bank.js';
 import { isAnswered, isRight, isScenario, optionOrder, partMarks } from './model.js';
 import { $, $$, esc, icon, paras, sheet, closeSheet, toast } from './ui.js';
-import { linked, versus } from './parts.js';
+import { S, save } from './store.js';
+import { linked, versus, ownNote, noteHTML } from './parts.js';
 
 const words = ['no', 'one', 'two', 'three', 'four'];
 export const marksText = n => `${n} mark${n === 1 ? '' : 's'}`;
@@ -19,7 +20,7 @@ function partHTML(item, i, a, seed, show, scene, why) {
   const p = item.parts[i], seen = new Set();
   const head = scene ? `<h3 class="part-h"><span>Task ${i + 1} of ${item.parts.length}</span><span>${marksText(p.m)}</span></h3>` : '';
   const hint = p.t === 'multi' ? `<p class="hint">Choose ${words[p.a.length]}.</p>` : p.t === 'match' && !show ? '<p class="hint">Tap each line to choose its match.</p>' : '';
-  return `<section class="part${i ? '' : scene ? ' first' : ''}" data-part="${i}" id="part-${i}">${head}<div class="stem" id="stem-${i}">${paras(p.q)}</div>${hint}${p.t === 'mcq' || p.t === 'multi' ? options(item, i, a, seed, show) : statements(item, i, a, seed, show, seen)}${show ? feedback(p, a, why, seen, scene) : ''}</section>`;
+  return `<section class="part${i ? '' : scene ? ' first' : ''}" data-part="${i}" id="part-${i}">${head}<div class="stem" id="stem-${i}">${paras(p.q)}</div>${hint}${p.t === 'mcq' || p.t === 'multi' ? options(item, i, a, seed, show) : statements(item, i, a, seed, show, seen)}${show ? feedback(p, a, why, seen, scene, item.parts.findIndex(q => q.lo === p.lo) === i) : ''}</section>`;
 }
 
 function options(item, i, a = [], seed, show) {
@@ -55,13 +56,13 @@ function statements(item, i, a = [], seed, show, seen) {
   }).join('') + '</div>';
 }
 
-function feedback(p, a, why, seen, scene) {
+function feedback(p, a, why, seen, scene, note) {
   const ok = isRight(p, a), got = ok ? 0 : partMarks(p, a, scene), lo = bank.lo.get(p.lo), verdict = ok ? 'Correct' : got ? `Partly right, ${got} of ${marksText(p.m)}` : isAnswered(p, a) ? 'Not this time' : 'Not answered';
   // After checking, the heading takes the focus, so the verdict is read out before the explanation.
   const head = why ? `<h2 class="fb-h plain" data-fb tabindex="-1"><span class="sr">${verdict}. </span>Why</h2>` : `<h4 class="fb-h" data-fb tabindex="-1">${got ? '' : icon(ok ? 'tick' : 'cross')}<span>${verdict}</span></h4>`;
   const main = paras(p.e, t => linked(t, seen, p.lo));
   const rest = p.s ? '' : p.o.map((o, k) => (p.w[k] && !p.a.includes(k) && !(a || []).includes(k) ? `<li><b>${esc(o)}</b> ${linked(p.w[k], seen, p.lo)}</li>` : '')).join('');
-  return `<div class="fb ${ok ? 'ok' : got ? '' : 'no'}">${head}<div class="why">${main}</div>${rest ? `<h3>Why not the others</h3><ul class="others">${rest}</ul>` : ''}${lo ? `<button class="link" data-act="notes" data-lo="${p.lo}">${icon('book')}<span>Key rules: ${esc(lo.title)}</span></button>` : ''}</div>`;
+  return `<div class="fb ${ok ? 'ok' : got ? '' : 'no'}">${head}<div class="why">${main}</div>${rest ? `<h3>Why not the others</h3><ul class="others">${rest}</ul>` : ''}${note ? noteHTML(p.lo) : ''}${lo ? `<button class="link" data-act="notes" data-lo="${p.lo}">${icon('book')}<span>Key rules: ${esc(lo.title)}</span></button>` : ''}</div>`;
 }
 
 /* ---- answering ---- */
@@ -105,7 +106,8 @@ export function notesHTML(l) {
   const seen = new Set(), rules = l.points.map(x => `<li>${linked(x, seen, l.id)}</li>`).join('');
   // Words in the rules can be tapped. The rest of this topic's words are listed.
   const own = bank.words.filter((w, i) => w.lo === l.id && !seen.has(i));
-  return `<div class="note"><ul class="rules">${rules}</ul>`
+  const pen = text => `<button class="link" data-act="jot" data-lo="${l.id}">${icon('pen')}<span>${text}</span></button>`;
+  return `<div class="note">${noteHTML(l.id, pen('Change it'))}<ul class="rules">${rules}</ul>${ownNote(l.id) ? '' : pen('Add your own note')}`
     + (l.trap ? `<p class="trap"><b>Common mistake</b> ${esc(l.trap)}</p>` : '')
     + (l.since ? `<p class="keep"><b>Newer law</b> ${esc(l.since)}</p>` : '')
     + bank.sides.filter(x => !x.all && x.los.includes(l.id)).map(x => `<details class="fold"><summary>${icon('next')}<span>Side by side: ${esc(x.title[0].toLowerCase() + x.title.slice(1))}</span></summary><div>${versus(x)}</div></details>`).join('')
@@ -114,4 +116,18 @@ export function notesHTML(l) {
     + list('Cases', l.cases.length && `<p class="small muted">Cases help the rules stick. The exam doesn’t ask for their names.</p><dl class="cases">${l.cases.map(caseHTML).join('')}</dl>`) + '</div>';
 }
 export const showNotes = lo => { const l = bank.lo.get(lo); if (l) sheet(l.title, notesHTML(l)); };
+/** Write, change or clear the note on a topic. It is kept as they type, and however the sheet is closed. */
+export function jot(lo, changed) {
+  const l = bank.lo.get(lo), was = ownNote(lo);
+  if (!l) return;
+  let timer = 0;
+  const keep = () => { clearTimeout(timer); const x = box.value.trim(); if (x === ownNote(lo)) return; if (x) S.notes[lo] = { x, t: Date.now() }; else delete S.notes[lo]; save(); };
+  const d = sheet('Your note', `<p class="muted">${esc(l.title)}. Put the rule in your own words, or write down what catches you out. You’ll see it with the key rules, and after each question on this topic.</p><textarea id="jot" class="gap-t" maxlength="3000" aria-label="Your note on ${esc(l.title)}">${esc(was)}</textarea>`, {
+    foot: '<button class="btn" data-x="ok">Done</button>', high: true,
+    onClose: () => { keep(); if (ownNote(lo) !== was) { toast(ownNote(lo) ? 'Note saved.' : 'Note deleted.'); changed(); } },
+  });
+  const box = $('#jot', d);
+  box.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(keep, 500); });
+  d.addEventListener('click', e => { if (e.target.closest('[data-x]')) closeSheet(); });
+}
 export const showFacts = item => sheet(item.title, `<div class="facts bare">${paras(item.text)}</div>`);

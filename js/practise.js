@@ -5,7 +5,7 @@ import * as M from './model.js';
 import { $, $$, esc, icon, tape, sheet, closeSheet, when, plural, topbar, say } from './ui.js';
 import { notesHTML } from './question.js';
 import { begin, starters } from './player.js';
-import { stateTag, topicRow } from './parts.js';
+import { stateTag, topicRow, ownNote } from './parts.js';
 import { deal } from './revise.js';
 import { act, render, here } from './router.js';
 
@@ -15,7 +15,7 @@ const inPractice = xs => xs.filter(x => !x.mock || M.mockDone(S, x.mock));
 /* ---- Practise ---- */
 let term = '';
 export function practise() {
-  const wrong = M.mistakes(S).length, fl = M.flagged(S).length, scenes = M.poolSize(S, { type: 'scenario', source: 'new' }), due = M.cardsDue(S).length;
+  const wrong = M.mistakes(S).length, fl = M.flagged(S).length, scenes = M.poolSize(S, { type: 'scenario', source: 'new' }), due = M.cardsDue(S).length, mine = bank.los.filter(l => ownNote(l.id)).length;
   const tile = (what, n, text, off) => `<button class="tile" ${what} ${off ? 'disabled' : ''}><span class="n">${n}</span><span class="t">${text}</span></button>`;
   const look = (to, title, sub) => `<button class="row" data-act="go" data-to="${to}"><span class="t">${title}</span><span class="s">${sub}</span><span class="r">${icon('next')}</span></button>`;
   return {
@@ -30,7 +30,7 @@ export function practise() {
       const items = inPractice(bank.area.get(a.id).items), done = items.filter(x => S.q[x.id]?.n).length, sec = M.secure(S, a.id);
       return `<button class="row lead" data-act="go" data-to="area-${a.id}"><span class="l">${a.id}</span><span class="t">${a.name}</span><span class="s">${done ? `${pct(sec)}, ${done} of ${items.length} seen` : `${items.length} questions`}</span>${tape(sec)}<span class="r">${icon('next')}</span></button>`;
     }).join('')}</div></section>
-<section class="block"><h2>Look it up</h2><div class="rows">${bank.words.length ? look('words', 'Law dictionary', `${bank.words.length} words in plain English`) : ''}${bank.sides.length ? look('sides', 'Side by side', 'Things that are easy to mix up') : ''}${look('figures', 'Figures', 'Time limits, majorities and amounts')}${look('traps', 'Common mistakes', 'One for every topic')}</div></section></div></div>`,
+<section class="block"><h2>Look it up</h2><div class="rows">${bank.words.length ? look('words', 'Law dictionary', `${bank.words.length} words in plain English`) : ''}${bank.sides.length ? look('sides', 'Side by side', 'Things that are easy to mix up') : ''}${look('figures', 'Figures', 'Time limits, majorities and amounts')}${look('traps', 'Common mistakes', 'One for every topic')}${look('notes', 'Your notes', mine ? `On ${plural(mine, 'topic')}` : 'Add them from any topic’s key rules')}</div></section></div></div>`,
     mount: () => {
       const f = $('#find');
       f.addEventListener('input', () => { term = f.value.trim(); $('#found').innerHTML = found(); $('#browse').hidden = !!term; $('.clear').hidden = !term; count(); });
@@ -56,6 +56,7 @@ function found() {
   const row = (what, t, s) => `<button class="row" ${what}><span class="t">${t}</span><span class="s">${s}</span><span class="r">${icon('next')}</span></button>`;
   const html = part('Words', words.map(w => row(`data-act="word" data-w="${bank.words.indexOf(w)}"`, mk(w.t), mk(w.d))))
     + part('Topics', los.map(l => { const pt = hit(l.title) ? '' : l.points.find(hit) || l.numbers.map(n => `${n.k}: ${n.v}`).find(hit) || ''; return row(`data-act="go" data-to="point-${l.id}"`, mk(l.title), pt ? mk(pt) : esc(bank.area.get(l.id[0]).name)); }))
+    + part('Your notes', bank.los.filter(l => hit(ownNote(l.id))).map(l => row(`data-act="go" data-to="point-${l.id}"`, esc(l.title), mk(ownNote(l.id)))))
     + part('Side by side', sides.map(x => row(`data-act="go" data-to="side-${x.id}"`, mk(x.title), esc(x.intro))))
     + part('Cases', cases.map(({ c, at }) => row(`data-act="case" data-c="${at}"`, mk(c.n), mk(c.r))));
   return html || `<p class="muted gap-t">Nothing matches “${esc(term)}”. Try one word, such as “offer” or “dividend”.</p>`;
@@ -110,7 +111,7 @@ export function point(id) {
     tab: 'practise', title: l.title,
     top: topbar({ to: `area-${a.id}`, label: 'Back', note: `${a.name}, ${id}`, title: l.title }),
     html: `<div class="pad"><header class="head"><h1>${esc(l.title)}</h1><p>${stateTag(o)}${o.n ? `<span class="after">${o.right} of ${o.n} right, last tried ${when(o.last)}</span>` : ''}</p></header>
-<div class="btns">${practise}${cards ? `<button class="btn soft fit" data-act="deck">${plural(cards, 'card')}</button>` : ''}</div>
+<div class="btns flow">${practise}${cards ? `<button class="btn soft fit" data-act="deck">${plural(cards, 'card')}</button>` : ''}</div>
 <p class="small muted gap-s">${fresh ? `${fresh} you haven’t seen` : 'You’ve seen every question on this'}</p>
 <section class="block"><h2>Key rules</h2>${notesHTML(l)}</section>
 <div class="gap-t">${practise}</div>

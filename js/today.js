@@ -5,6 +5,7 @@ import * as M from './model.js';
 import { $$, esc, icon, sign, sheet, closeSheet, plural, topbar, about, date, longDay, isIOS, installed } from './ui.js';
 import { sessionSize, dailyPlan, starters } from './player.js';
 import { goalBlock, weakRow } from './parts.js';
+import { examRow, lastLook } from './exam.js';
 import { showHow } from './progress.js';
 import { act, render, here } from './router.js';
 
@@ -27,7 +28,7 @@ export function today() {
 ${storageBroken() ? '<p class="warn gap-t"><b>Results aren’t being saved.</b> This phone is blocking storage. Turn off Private Browsing, or free up some space.</p>' : ''}
 ${isIOS && !installed() ? card('install', 'plus', 'Add it to your Home Screen first', 'Results saved here don’t move across later.') : ''}
 ${S.mock ? card(`mock-${S.mock.k}`, 'mocks', `${S.mock.k === 'short' ? 'Short test' : `Mock ${S.mock.k}`} in progress`, 'The clock is stopped.') : mockDue()}
-${left != null && left >= 0 && left <= 3 ? lastLook(left) : ''}
+${left != null && left >= 0 && left <= 3 ? before(left) : ''}
 ${left === 0 ? '' : goalBlock(0, ahead())}
 ${weakBlock(done)}
 ${waiting(done)}
@@ -56,7 +57,7 @@ function mockDue() {
   const m = M.mockDates(S)[0];
   return m?.due ? card(`mock-${m.k}`, 'mocks', `Time for Mock ${m.k}`, '100 marks, and two hours in one go.') : '';
 }
-const lastLook = left => `<section class="block"><h2>${left ? 'Before the exam' : 'A last look'}</h2><p class="muted">What’s easiest to forget, and easiest to put back.</p><div class="rows gap-t">${row(to('figures'), 'Figures', 'Time limits, majorities and amounts', '')}${row(to('traps'), 'Common mistakes', 'One for every topic', '')}${bank.sides.length ? row(to('sides'), 'Side by side', 'Things that are easy to mix up', '') : ''}</div></section>`;
+const before = left => `<section class="block"><h2>${left ? 'Before the exam' : 'A last look'}</h2><p class="muted">What’s easiest to forget, and easiest to put back.</p><div class="rows gap-t">${examRow()}${lastLook()}</div></section>`;
 function weakBlock(done) {
   const weak = M.weakest(S, 3), first = M.missedFirst(S);
   const none = !done ? 'Answer some questions, and the topics you find hardest will show up here.'
