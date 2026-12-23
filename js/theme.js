@@ -21,8 +21,26 @@
     if (!b) return;
     b.className = 'boot';
     b.innerHTML = '<p>LW Practice didn’t open properly. Your results are safe.</p><button class="btn auto">Try again</button>';
-    b.querySelector('button').onclick = function () { location.reload(); };
+    b.querySelector('button').onclick = window.lwAgain;
   }
+  /** Open the app again. If it's this version that is at fault, a newer one may be waiting or online, so take that first. */
+  window.lwAgain = function (e) {
+    var sw = navigator.serviceWorker, done = false, go = function () { if (!done) { done = true; location.reload(); } };
+    e.target.disabled = true; e.target.textContent = 'Opening…'; // on a slow connection this can take a few seconds
+    if (!sw) return go();
+    setTimeout(go, 12000);
+    sw.addEventListener('controllerchange', go);
+    var take = function (w) {
+      if (!w) return go();
+      if (w.state === 'installed') return w.postMessage('update');
+      w.addEventListener('statechange', function () { if (w.state === 'installed') w.postMessage('update'); else if (w.state === 'redundant') go(); });
+    };
+    sw.getRegistration().then(function (r) {
+      if (!r) return go();
+      if (r.waiting || r.installing) return take(r.waiting || r.installing);
+      return r.update().then(function () { take(r.waiting || r.installing); });
+    }).catch(go);
+  };
   window.addEventListener('error', function () { setTimeout(stuck, 500); }, true);
   setTimeout(stuck, 15000);
 

@@ -1,6 +1,6 @@
 // A practice session: one question at a time, checked straight away, then the results.
 import { bank } from './bank.js';
-import { S, save, flush } from './store.js';
+import { S, save, flush, storageBroken } from './store.js';
 import * as M from './model.js';
 import { $, esc, icon, tape, toast, ask, sheet, closeSheet, sign, plural, when, topbar, glideBy, say } from './ui.js';
 import { itemHTML, answerTap, showFacts, marksText } from './question.js';
@@ -58,6 +58,7 @@ export function play() {
   if (c && !item()) finish(false); // the last questions were removed in an update
   if (!S.cur) return { redirect: S.sessions.length ? 'done' : 'today' };
   const x = item(), scene = M.isScenario(x), at = `${c.i + 1} of ${c.ids.length}`;
+  const last = c.res.slice(0, c.i).findLastIndex(Boolean); // the question before this one
   const topics = x.los.map(l => bank.lo.get(l)), first = !c.shown && x.los.length === 1 && !M.outcomes(S).get(x.los[0]).n;
   clockStart = Date.now();
   return {
@@ -65,9 +66,9 @@ export function play() {
     top: `<div class="qtop pad"><div class="in"><button class="iconbtn" data-act="leave" aria-label="Leave session">${icon('close')}</button>${tape((c.i + (c.shown ? 1 : 0)) / c.ids.length, '', c.i / c.ids.length)}<span class="count" aria-hidden="true">${at}</span>${scene ? `<button class="iconbtn" data-act="facts" aria-label="Show the facts">${icon('facts')}</button>` : ''}${flagButton(S.q[x.id]?.f)}</div></div>`,
     html: `<article class="q pad"><h1 class="sr">Question ${at}</h1>
 <p class="meta"><span>${scene ? 'Scenario, ' : ''}${marksText(x.m)}</span>${c.shown ? `<span>${topics.map(l => esc(l.title)).join(', ')}</span>` : ''}</p>
-${first ? `<button class="newtopic" data-act="notes" data-lo="${x.los[0]}">${icon('book')}<span><b>New topic for you.</b> Read the key rules for “${esc(topics[0].title)}” first, or have a go.</span></button>` : ''}
+${first ? `<button class="newtopic" data-act="notes" data-lo="${x.los[0]}">${icon('book')}<span><b>New topic.</b> Read its key rules</span>${icon('next')}</button>` : ''}
 <div id="item">${itemHTML(x, { ans: c.ans, seed: c.seed, show: c.shown, live: true })}</div>
-<div class="tail"><button class="quiet" data-act="query" ${c.shown ? '' : 'hidden'}>Something wrong with this question?</button></div>
+<div class="tail">${last < 0 ? '' : `<button class="quiet" data-act="go" data-to="look-now-${last}">Back to question ${last + 1}</button>`}<button class="quiet" data-act="query" ${c.shown ? '' : 'hidden'}>Something wrong with this question?</button></div>
 </article>`,
     dock: bar(), dockCls: c.shown ? outcome(x, c.res[c.i]).cls : '',
     unmount: () => { if (S.cur === c && !c.shown && item() === x && !document.hidden) { lap(); save(); } },
@@ -86,7 +87,7 @@ function bar() {
   const c = S.cur, x = item();
   if (!c.shown) {
     const ready = M.allAnswered(x, c.ans), some = x.parts.some((p, i) => M.isStarted(p, c.ans[i]));
-    return `${ready ? '' : `<button class="btn soft" data-act="dunno">${some ? 'Don’t know the rest' : 'Don’t know'}</button>`}<button class="btn" data-act="check" ${ready ? '' : 'disabled'}>${x.parts.length > 1 ? 'Check answers' : 'Check answer'}</button>`;
+    return `${ready ? '' : `<button class="btn soft" data-act="dunno">Don’t know</button>`}<button class="btn" data-act="check" ${ready ? '' : 'disabled'}>${x.parts.length > 1 ? 'Check answers' : 'Check answer'}</button>`;
   }
   const r = c.res[c.i], last = c.i === c.ids.length - 1, v = outcome(x, r);
   return `<p class="said">${v.mark ? icon(v.mark) : ''}<b>${v.head}</b>${v.note ? `<span>${v.note}</span>` : ''}</p>${r.ok ? `<button class="btn soft" data-act="guess" aria-pressed="${!!r.guess}">I guessed</button>` : ''}<button class="btn" data-act="next">${last ? 'See results' : 'Next question'}</button>`;
@@ -153,13 +154,15 @@ document.addEventListener('visibilitychange', () => {
 /** Let the student note a problem with a question. */
 export function query(id) {
   const old = S.reports.find(r => r.id === id);
-  const d = sheet('Note a problem', `<p class="muted">Say what looks wrong. Your notes are kept in Settings, where you can copy them all and paste them into the chat where this app was made.</p><textarea id="q-note" class="gap-t" aria-label="What looks wrong?" placeholder="For example: I think the notice period is different">${esc(old?.note || '')}</textarea>`, { foot: '<button class="btn" data-x="save">Save</button>', high: true });
-  d.addEventListener('click', e => {
-    if (!e.target.closest('[data-x]')) return;
-    S.reports = S.reports.filter(r => r.id !== id);
-    S.reports.push({ id, note: $('#q-note', d).value.trim(), t: Date.now() });
-    save(); closeSheet(); toast('Saved in Settings.');
-  });
+  let send = false;
+  const d = sheet('Note a problem', `<textarea id="q-note" aria-label="What looks wrong?" aria-describedby="q-why" placeholder="For example: I think the notice period is different">${esc(old?.note || '')}</textarea><p class="muted gap-t" id="q-why">Say what looks wrong. Your notes are kept in Settings, where you can copy them all and paste them into the chat where this app was made.</p>`, { foot: '<button class="btn auto" data-x="save">Save</button>', high: true, onClose: () => {
+    // What was typed is kept however the sheet is closed. Save also files a note with no words.
+    const note = $('#q-note', d).value.trim();
+    if (!send && note === (old?.note || '')) return;
+    S.reports = [...S.reports.filter(r => r.id !== id), { id, note, t: Date.now() }];
+    save(); if (!storageBroken()) toast('Saved in Settings.');
+  } });
+  d.addEventListener('click', e => { if (e.target.closest('[data-x]')) { send = true; closeSheet(); } });
 }
 
 /** Close the session and file its result. */
@@ -181,6 +184,7 @@ export function finish(show) {
 /* ---- results ---- */
 const again = r => (r.marks < r.max || r.guess) && bank.byId.has(r.id); // worth another look
 const againIn = s => (s.res || []).filter(again);
+let every = 0; // the finished session whose questions are all listed, by its time
 const RANK = { weak: 0, begun: 1, mid: 2, strong: 3 };
 function verdict(s, pct, fresh) {
   if (s.n < 5) return 'Too few questions to compare with the pass mark.';
@@ -199,6 +203,8 @@ export function done(at) {
   const v = M.outcomes(S), before = Object.entries(s.before || {}).map(([l, [from]]) => ({ l: bank.lo.get(l), o: v.get(l), from })).filter(m => m.l && m.o.n);
   const started = before.filter(m => m.from === 'none').length, moves = latest ? before.filter(m => m.from in RANK && M.label(m.o) !== m.from).sort((a, b) => RANK[M.label(b.o)] - RANK[M.label(a.o)]) : [];
   const [was, now] = s.sec || [null, M.secure(S)], up = was == null ? 0 : Math.round(now * 100) - Math.round(was * 100), togo = S.set.goal - (S.days[M.dayKey()]?.n || 0);
+  const rows = (list, how = '') => `<div class="rows gap-t">${list.map(r => { const x = bank.byId.get(r.id), ok = r.marks === r.max; return `<button class="row num" data-act="go" data-to="look-${si}-${s.res.indexOf(r)}${how}"><span class="list-n ${!ok ? 'bad' : r.guess ? 'soft' : 'good'}">${icon(!ok ? 'cross' : r.guess ? 'guess' : 'tick')}<span class="sr">${!ok ? 'Wrong' : r.guess ? 'Guessed' : 'Right'}</span></span><span class="t">${esc(x.title || bank.lo.get(x.los[0]).title)}</span><span class="s">${esc(x.title ? bank.lo.get(x.los[0]).title : x.parts[0].q.split('\n')[0])}</span><span class="r">${icon('next')}</span></button>`; }).join('')}</div>`;
+  const all = (s.res || []).filter(r => bank.byId.has(r.id)), open = every === s.t;
   const next = latest && s.again?.kind === 'smart' && togo > 0 ? `<button class="btn" data-act="more">Do ${dailyPlan().ids.length} more</button>` : '<button class="btn" data-act="back" data-to="today">Done</button>';
   return {
     full: true, title: 'Results',
@@ -207,7 +213,10 @@ export function done(at) {
 <div class="pad">
 ${latest ? goalBlock(s.n) : ''}
 ${latest && (moves.length || started) ? `<section class="block"><h2>What changed</h2>${started ? `<p>You started ${plural(started, 'new topic')}. ${[...v.values()].filter(o => !o.n).length} of 88 are still to begin.</p>` : ''}${moves.length ? `<div class="rows gap-t">${moves.map(m => `<button class="row" data-act="go" data-to="point-${m.l.id}"><span class="t">${esc(m.l.title)}</span><span class="s">${icon(RANK[M.label(m.o)] > RANK[m.from] ? 'up' : 'fall')}${stateTag(m.o)}</span><span class="r">${icon('next')}</span></button>`).join('')}</div>` : ''}</section>` : ''}
-${missed.length ? `<section class="block"><h2>Look at these again</h2><p class="muted">${latest ? 'They come back in your daily session in about three days.' : ''}${guessed ? ` ${guessed === 1 ? 'One is' : `${guessed} are`} here because you guessed.` : ''}</p><div class="rows gap-t">${missed.map(r => { const x = bank.byId.get(r.id), ok = r.marks === r.max; return `<button class="row num" data-act="go" data-to="look-${si}-${s.res.indexOf(r)}"><span class="list-n ${ok ? 'soft' : 'bad'}">${icon(ok ? 'guess' : 'cross')}<span class="sr">${ok ? 'Guessed' : 'Wrong'}</span></span><span class="t">${esc(x.title || x.parts[0].q.split('\n')[0])}</span><span class="s">${esc(bank.lo.get(x.los[0]).title)}</span><span class="r">${icon('next')}</span></button>`; }).join('')}</div></section>` : s.res ? '<section class="block"><h2>No mistakes</h2><p class="muted">Every question right. They’ll come back later to check they’ve stuck.</p></section>' : ''}
+${open ? `<section class="block"><h2>All ${plural(all.length, 'question')}</h2>${rows(all, '-all')}</section>`
+    : missed.length ? `<section class="block"><h2>Look at these again</h2><p class="muted">${latest ? 'They come back in your daily sessions over the next week or two.' : ''}${guessed ? ` ${guessed === 1 ? 'One is' : `${guessed} are`} here because you guessed.` : ''}</p>${rows(missed)}</section>`
+      : s.res ? '<section class="block"><h2>No mistakes</h2><p class="muted">Every question right. They’ll come back later to check they’ve stuck.</p></section>' : ''}
+${all.length > missed.length ? `<button class="link" data-act="every">${open ? missed.length ? 'Show only the ones to look at again' : 'Hide the list' : `See all ${plural(all.length, 'question')}`}</button>` : ''}
 ${s.n >= 5 ? `<section class="block"><h2>Pace</h2><p>${pace(s, pct)}</p></section>` : ''}
 </div>`,
     dock: `${missed.length ? '<button class="btn soft" data-act="retry">Retry these now</button>' : latest && s.again && s.again.kind !== 'smart' ? '<button class="btn soft" data-act="more">Another session</button>' : ''}${next}`,
@@ -217,20 +226,24 @@ const shown = () => S.sessions[here.args[0] == null ? S.sessions.length - 1 : +h
 act.done = {
   retry: () => { const s = shown(); begin(againIn(s).map(r => r.id), 'Mistakes', s.again); },
   more: () => more(shown()),
+  every: () => { const t = shown().t; every = every === t ? 0 : t; render({ keep: true }); },
 };
 
 /** A note for when a question has been corrected since it was answered. */
 export const changed = (sig, x) => (sig && sig !== M.sig(x) ? '<p class="info">This question has been corrected since you answered it, so your old answer isn’t shown. Your mark hasn’t changed.</p>' : '');
-/** One past answer from a session, with its explanation. */
-export function look(si, ri) {
-  const s = S.sessions[+si], r = s?.res?.[+ri], x = bank.byId.get(r?.id);
-  if (!x) return { redirect: 'today' };
-  const list = againIn(s).map(q => s.res.indexOf(q)), at = list.indexOf(+ri), nxt = list[at + 1], old = changed(r.sig, x), home = +si === S.sessions.length - 1 ? 'done' : `done-${si}`;
+/** One past answer, with its explanation. si: which session, or "now" for the one in progress.
+ *  Next goes through the mistakes, or through every question if all is set. */
+export function look(si, ri, all) {
+  const now = si === 'now', s = now ? S.cur : S.sessions[+si], r = s?.res?.[+ri], x = bank.byId.get(r?.id);
+  if (!x) return { redirect: now && s ? 'play' : 'today' };
+  const list = (now || all ? s.res.slice(0, now ? s.i : undefined).filter(q => q && bank.byId.has(q.id)) : againIn(s)).map(q => s.res.indexOf(q)), at = list.indexOf(+ri);
+  const nxt = list[at + 1], old = changed(r.sig, x), home = now ? 'play' : +si === S.sessions.length - 1 ? 'done' : `done-${si}`, back = now ? `Back to question ${s.i + 1}` : 'Back to results', n = now ? +ri + 1 : at + 1, of = now ? s.ids.length : list.length;
   return {
-    full: true, title: 'Mistake',
-    top: `<div class="qtop pad"><div class="in"><button class="iconbtn" data-act="back" data-to="${home}" aria-label="Back to results">${icon('back')}</button><span class="mid" aria-hidden="true">${at + 1} of ${list.length}</span>${M.isScenario(x) ? `<button class="iconbtn" data-act="facts" data-id="${x.id}" aria-label="Show the facts">${icon('facts')}</button>` : ''}${flagButton(S.q[x.id]?.f, x.id)}</div></div>`,
-    html: `<article class="q pad"><h1 class="sr">Question ${at + 1} of ${list.length} to look at again</h1><p class="meta"><span>${marksText(x.m)}</span></p>${old}${itemHTML(x, { ans: old ? [] : r.ans || [], seed: s.seed, show: true })}<div class="tail"><button class="quiet" data-act="query" data-id="${x.id}">Something wrong with this question?</button></div></article>`,
-    dock: nxt == null ? `<button class="btn" data-act="back" data-to="${home}">Back to results</button>` : `<button class="btn" data-act="next" data-to="look-${si}-${nxt}">Next one</button>`,
+    full: true, title: `Question ${n}`,
+    top: `<div class="qtop pad"><div class="in"><button class="iconbtn" data-act="back" data-to="${home}" aria-label="${back}">${icon('back')}</button><span class="mid" aria-hidden="true">${n} of ${of}</span>${M.isScenario(x) ? `<button class="iconbtn" data-act="facts" data-id="${x.id}" aria-label="Show the facts">${icon('facts')}</button>` : ''}${flagButton(S.q[x.id]?.f, x.id)}</div></div>`,
+    html: `<article class="q pad"><h1 class="sr">Question ${n} of ${of}, already answered</h1><p class="meta"><span>${marksText(x.m)}</span><span>${x.los.map(l => esc(bank.lo.get(l).title)).join(', ')}</span></p>${old}${itemHTML(x, { ans: old ? [] : r.ans || [], seed: s.seed, show: true })}<div class="tail"><button class="quiet" data-act="query" data-id="${x.id}">Something wrong with this question?</button></div></article>`,
+    dock: now ? `${at > 0 ? `<button class="btn soft" data-act="next" data-to="look-now-${list[at - 1]}">Question ${list[at - 1] + 1}</button>` : ''}<button class="btn" data-act="back" data-to="play">${back}</button>`
+      : nxt == null ? `<button class="btn" data-act="back" data-to="${home}">Back to results</button>` : `<button class="btn" data-act="next" data-to="look-${si}-${nxt}${all ? '-all' : ''}">Next one</button>`,
   };
 }
 act.look = { next: b => go(b.dataset.to, true) };

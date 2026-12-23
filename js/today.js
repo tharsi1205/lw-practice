@@ -30,6 +30,7 @@ ${isIOS && !installed() ? card('install', 'plus', 'Add it to your Home Screen fi
 ${S.mock ? card(`mock-${S.mock.k}`, 'mocks', `${S.mock.k === 'short' ? 'Short test' : `Mock ${S.mock.k}`} in progress`, 'The clock is stopped.') : mockDue()}
 ${left != null && left >= 0 && left <= 3 ? before(left) : ''}
 ${left === 0 ? '' : goalBlock(0, ahead())}
+${left === 0 ? '' : spare()}
 ${weakBlock(done)}
 ${waiting(done)}
 </div>`,
@@ -39,8 +40,10 @@ ${waiting(done)}
 function standing(left, done) {
   const est = M.estimate(S);
   if (left != null && left < 0) return `<b>${plural(done, 'question')}</b><br>and ${plural(S.mocks.length, 'mock')} on the way here.`;
+  if (left === 0) return '<b>Never leave a blank.</b><br>A wrong answer costs nothing.';
   if (est == null) return `<b>${done} of ${M.ENOUGH} questions</b><br>towards your first estimated mark.`;
-  return `<b>${M.rough(S) ? 'Roughly ' : ''}${est}% if you sat it today</b><br>The pass mark is 50%.`;
+  if (!M.rough(S)) return `<b>${est}% if you sat it today</b><br>The pass mark is 50%.`;
+  return `<b>Roughly ${est}% if you sat it today</b><br>Based on ${M.met(S)} of ${bank.los.length} topics so far. The pass mark is 50%.`;
 }
 /** The one main button, and a line about it. */
 function main(left, done) {
@@ -65,7 +68,7 @@ function weakBlock(done) {
   return `<section class="block"><div class="h"><h2>Weakest topics</h2>${weak.length ? `<button class="link" ${to('progress')}>See all</button>` : ''}</div>${weak.length ? `<div class="rows">${weak.map(weakRow).join('')}</div><button class="btn soft gap-t" data-act="weak">Practise ${weak.length > 1 ? `these ${weak.length}` : 'this one'}</button>` : `<p class="muted">${none}</p>`}</section>`;
 }
 function waiting(done) {
-  const wrong = M.mistakes(S).length, fl = M.flagged(S).length, cards = M.cardsDue(S).length, save = done >= 100 && Date.now() - S.backup > 7 * M.DAY && !S.cur;
+  const wrong = M.mistakes(S).length, fl = M.flagged(S).length, cards = M.cardsDue(S).length, save = done >= 100 && Date.now() - S.backup > 7 * M.DAY;
   const rows = [
     save && row(to('backup'), 'Save a backup', S.backup ? 'Your last one is over a week old' : `Your ${plural(done, 'answer')} are only on this phone`, ''),
     wrong && row('data-act="mistakes"', 'Mistakes to clear', 'They also come back a few at a time', wrong),
@@ -73,6 +76,13 @@ function waiting(done) {
     fl && row('data-act="flags"', 'Flagged', 'Questions you flagged', fl),
   ].filter(Boolean);
   return rows.length ? `<section class="block"><h2>Also waiting</h2><div class="rows">${rows.join('')}</div></section>` : '';
+}
+/** Once the day's goal is reached: something lighter than more questions. */
+function spare() {
+  if (S.cur || (S.days[M.dayKey()]?.n || 0) < S.set.goal) return '';
+  const v = M.outcomes(S), next = [...new Set(dailyPlan().ids.flatMap(id => bank.byId.get(id).los))].filter(l => !v.get(l).n).slice(0, 2);
+  const rows = next.map(l => row(to(`point-${l}`), esc(bank.lo.get(l).title), 'Coming up next. Read its key rules', '')).join('') + row(to('cards'), 'Fifteen flashcards', 'About four minutes', '');
+  return `<section class="block"><h2>Time left today?</h2><p class="muted">You’ve done enough questions for today. These are lighter.</p><div class="rows gap-t">${rows}</div></section>`;
 }
 /** One line on whether the daily goal gets through everything before the exam. */
 function ahead() {

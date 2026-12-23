@@ -1,11 +1,11 @@
 // Keeps the whole app on the phone so it opens and works with no connection.
-const VERSION = 'af50a2bae2', CACHE = 'lw-' + VERSION;
+const VERSION = '5ea2942485', CACHE = 'lw-' + VERSION;
 // Each file with the start of its SHA-256 sum. A new version is only kept once every file matches,
 // so a half-finished update can never replace a working one.
 const FILES = {
  "./": "dea61c6ac6bf1e8a",
- "css/app.css": "e8ad0acef8833e3d",
- "data/bank.json": "7fceb0f55e863234",
+ "css/app.css": "50f3118d37bb7057",
+ "data/bank.json": "5a9845a5f59cfc19",
  "fonts/caslon-500.woff2": "e1615d5fc61e712f",
  "fonts/caslon-600.woff2": "fe710bb4cd762b02",
  "icons/apple-touch-icon.png": "6ab3479efdaed30f",
@@ -13,23 +13,23 @@ const FILES = {
  "icons/icon-512.png": "109d454856e0fdb1",
  "icons/icon-maskable.png": "29a98cad4ab6157a",
  "index.html": "dea61c6ac6bf1e8a",
- "js/app.js": "3d8b5aa59c32d25b",
+ "js/app.js": "1d3f5e27a78c0a49",
  "js/bank.js": "db0d5a1c191bbce8",
- "js/exam.js": "4b4a538e060b2ba0",
- "js/mock.js": "6048532cb250de44",
- "js/model.js": "743d88b4a719f806",
- "js/parts.js": "f0005d147207b71f",
- "js/player.js": "7a5a8cf0425fc0d7",
- "js/practise.js": "01c77879ccfbc8b6",
- "js/progress.js": "3ab6f5ed324142c7",
- "js/question.js": "00b3705af924da1c",
- "js/revise.js": "11e8dc548134a33d",
- "js/router.js": "e25a59104fc848d9",
- "js/settings.js": "5bddbd6b62508ed5",
- "js/store.js": "11409742fa6494b8",
- "js/theme.js": "2eaf291f94da0ae5",
- "js/today.js": "da0f4448ad103c4b",
- "js/ui.js": "553d261e3c2c50fc",
+ "js/exam.js": "8af96d7eaf7aae11",
+ "js/mock.js": "14436c47cddb4fbb",
+ "js/model.js": "3a546f83664aaef0",
+ "js/parts.js": "aa92a704be7fa81d",
+ "js/player.js": "d0a49ab465e058af",
+ "js/practise.js": "6e9c2e1fcfe9516f",
+ "js/progress.js": "5de5ba47b75abf62",
+ "js/question.js": "21b748cc60cc025b",
+ "js/revise.js": "12ae43332fbcaddd",
+ "js/router.js": "b4bda786edc5f075",
+ "js/settings.js": "4578f37ac21c972b",
+ "js/store.js": "670ded7c289e7c2a",
+ "js/theme.js": "136d2a3309fe8f03",
+ "js/today.js": "2ef63e1e9d386f10",
+ "js/ui.js": "36a1c63ea029eb5a",
  "manifest.webmanifest": "2ef9eee03070cc8f"
 };
 
@@ -43,27 +43,43 @@ async function reuse(path, want, old) {
   }
   return false;
 }
+/** Put one file into this version's copy: from another copy on the phone if it hasn't changed, otherwise from the web. */
+async function fill(path, old = []) {
+  const want = FILES[path];
+  if (await reuse(path, want, old)) return;
+  const r = await fetch(`${path}?v=${VERSION}`, { cache: 'reload' }); // the query gets past copies held by the web host
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  const body = await r.arrayBuffer();
+  if (await sum(body) !== want) throw new Error(`${path} is from another version`);
+  await keep(path, body, r.headers.get('Content-Type'));
+}
+/** Put back whatever is missing from this version's copy. True if it is whole. An older version that takes over while this one arrives can clear it away. */
+async function whole() {
+  // Opened afresh for each look: a copy opened before it was deleted still seems to hold its files.
+  const gaps = async () => { const c = await caches.open(CACHE), out = []; for (const p of Object.keys(FILES)) if (!await c.match(p)) out.push(p); return out; };
+  try { await Promise.all((await gaps()).map(p => fill(p))); } catch { return false; }
+  return !(await gaps()).length;
+}
 self.addEventListener('install', e => e.waitUntil((async () => {
-  const old = (await caches.keys()).filter(k => k.startsWith('lw-') && k !== CACHE);
-  await Promise.all(Object.entries(FILES).map(async ([path, want]) => {
-    if (await reuse(path, want, old)) return;
-    const r = await fetch(`${path}?v=${VERSION}`, { cache: 'reload' }); // the query gets past copies held by the web host
-    if (!r.ok) throw new Error(`${path}: ${r.status}`);
-    const body = await r.arrayBuffer();
-    if (await sum(body) !== want) throw new Error(`${path} is from another version`);
-    await keep(path, body, r.headers.get('Content-Type'));
-  }));
+  const old = (await caches.keys()).filter(k => k.startsWith('lw-')); // its own copy too, if an earlier try got part of the way
+  await Promise.all(Object.keys(FILES).map(p => fill(p, old)));
+  if (!await whole()) throw new Error('some files are missing');
 })()));
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('lw-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
-});
-self.addEventListener('message', e => { if (e.data === 'update') self.skipWaiting(); });
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  const others = (await caches.keys()).filter(k => k.startsWith('lw-') && k !== CACHE);
+  // A still newer version may be filling its own copy right now. Then the clearing up is left to that one.
+  if (!self.registration.installing && !self.registration.waiting) await Promise.all(others.map(k => caches.delete(k)));
+  await self.clients.claim();
+})()));
+self.addEventListener('message', e => { if (e.data === 'update') e.waitUntil(whole().then(ok => ok && self.skipWaiting())); });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith((async () => {
-    const c = await caches.open(CACHE);
-    const hit = await c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true });
+    const path = e.request.mode === 'navigate' ? './' : url.origin + url.pathname === self.registration.scope ? './' : (url.origin + url.pathname).slice(self.registration.scope.length);
+    const find = async () => (await caches.open(CACHE)).match(path);
+    let hit = await find();
+    if (!hit && Object.hasOwn(FILES, path)) try { await fill(path); hit = await find(); e.waitUntil(whole()); } catch { /* no signal, or the web has moved on to a newer version */ }
     if (hit) return hit;
     try { return await fetch(e.request); } catch { return Response.error(); }
   })());

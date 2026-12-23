@@ -2,15 +2,15 @@
 import { bank } from './bank.js';
 import { S } from './store.js';
 import * as M from './model.js';
-import { $, esc, icon, say } from './ui.js';
+import { $, esc, icon, say, hush } from './ui.js';
 
 /* ---- law words that can be tapped for their meaning ---- */
 let finder = null, forms = null;
 function prepare() {
   forms = new Map();
   bank.words.forEach((w, i) => [w.t, ...(w.also || [])].forEach(f => forms.set(f.toLowerCase(), i)));
-  // Not when the word is part of the name of an Act, such as the Insolvency Act 1986.
-  finder = forms.size ? new RegExp(`\\b(?:${[...forms.keys()].sort((a, b) => b.length - a.length).map(f => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b(?!\\)? Act\\b)`, 'gi') : /(?!)/g;
+  // Not when the word is part of a name, such as the Insolvency Act 1986 or the Crown Court.
+  finder = forms.size ? new RegExp(`\\b(?:${[...forms.keys()].sort((a, b) => b.length - a.length).map(f => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b(?!\\)? (?:Act|Court)\\b)`, 'gi') : /(?!)/g;
 }
 /** Text as HTML, with each law word tappable the first time it comes up. Pass the same set to blocks that belong together.
     lo: the topic the text is about. Some words have an everyday meaning too, so they are only tappable in their own topics. */
@@ -28,6 +28,7 @@ export function linked(text, seen, lo) {
 export function toggleTerm(b) {
   const w = bank.words[+b.dataset.w], block = b.closest('p, li, dd, small, div'), old = $(`.def[data-w="${b.dataset.w}"]`, block);
   b.setAttribute('aria-expanded', !old);
+  hush(300); // a double tap opens it once
   if (old) return old.remove();
   const d = document.createElement('span');
   d.className = 'def';
@@ -36,6 +37,22 @@ export function toggleTerm(b) {
   block.append(d);
   say(`${w.t}: ${w.d}`);
 }
+
+/** The law words that a comparison uses, with their meanings. They are listed because an iPhone doesn't let a word inside a table be tapped. */
+export function wordsIn({ los, cols = [], rows, note = '' }) {
+  if (!finder) prepare();
+  const found = new Set();
+  for (const [m] of [...rows.flat(), note].join('\n').matchAll(finder)) {
+    const i = forms.get(m.toLowerCase()), w = bank.words[i];
+    // Not the things being compared: the comparison itself says what they are.
+    if (!cols.some(c => forms.get(c.toLowerCase()) === i) && (!w.in || w.in.some(p => los.some(l => l.startsWith(p))))) found.add(i);
+  }
+  return [...found].sort((a, b) => a - b).map(i => bank.words[i]);
+}
+
+/* ---- sums ---- */
+/** A sum, line by line. A line is [label, amount]; a total has a third value; a heading is a label by itself. */
+export const ledger = rows => `<table class="ledger"><tbody>${rows.map(([k, v, total]) => (v ? `<tr${total ? ' class="total"' : ''}><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>` : `<tr class="k"><th colspan="2" scope="rowgroup">${esc(k)}</th></tr>`)).join('')}</tbody></table>`;
 
 /* ---- comparisons ---- */
 const ALL = { 2: 'Both', 3: 'All three', 4: 'All four' };
@@ -49,6 +66,13 @@ export function versus({ cols = [], rows, steps, note }, h = 'h3') {
         : rows.map(([k, ...vals]) => `<div class="versus-many"><${h}>${esc(k)}</${h}><dl>${cells(vals).map(([v, who]) => `<div><dt>${who.length === cols.length ? ALL[who.length] : who.map(esc).join(', ')}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>`).join('');
   return body + (note ? `<p class="keep"><b>Remember</b> ${esc(note)}</p>` : '');
 }
+/** The same words, folded away under the comparison. */
+export function wordsFold(x) {
+  const list = wordsIn(x);
+  return list.length ? fold('What the words mean', `<dl class="defs">${list.map(w => `<div>${wordHTML(w)}</div>`).join('')}</dl>`) : '';
+}
+export const fold = (name, body) => `<details class="fold"><summary>${icon('next')}<span>${name}</span></summary><div>${body}</div></details>`;
+export const wordHTML = w => `<dt>${esc(w.t)}</dt><dd>${esc(w.d)}</dd>`;
 
 /* ---- the student's own note on a topic ---- */
 export const ownNote = lo => S.notes[lo]?.x || '';

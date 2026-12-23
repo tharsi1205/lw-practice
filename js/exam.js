@@ -49,10 +49,11 @@ export function exam() {
     html: `<div class="pad"><header class="head"><h1>How the exam works</h1><p>Two hours, 100 marks, and 50 to pass. That’s 1.2 minutes for each mark.</p></header>
 <div class="side">${versus(PARTS, 'h2')}</div>
 ${block('Are you on time?', `<p class="muted gap-b">How far you should be when this much time is left.</p>${versus(PACE)}`)}
-${block('Each kind of question', `<dl class="defs">${KINDS.map(([t, d]) => `<div><dt>${esc(t)}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl>`)}
+${block('Each kind of question', `<p class="muted">Questions test the rules and how they apply. You won’t be asked for the names of cases, their dates or section numbers.</p><dl class="defs">${KINDS.map(([t, d]) => `<div><dt>${esc(t)}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl>`)}
 ${block('When you’re stuck', list(STUCK))}
 ${block('See the real screens', `<p class="muted">ACCA has a specimen LW exam on its website. Try it once on a computer, so nothing about the screens surprises you.</p><a class="link" href="https://www.accaglobal.com/uk/en/student/exam-support-resources/fundamentals-exams-study-resources/f4/lw-specimen-exams.html" target="_blank" rel="noopener">Open ACCA’s specimen exam page</a>`)}
 ${block('The evening before', `<p class="muted">Nothing new now. Look over these, then get some sleep.</p><div class="rows gap-t">${lastLook()}</div>`)}
-${block('On the day', `${list(BRING)}<p class="small muted gap-t">From ACCA’s exam rules, checked in December 2026. Your exam centre may add its own.</p>`)}</div>`,
+${block('On the day', `${list(BRING)}<p class="small muted gap-t">From ACCA’s exam rules, checked in December 2026. Your exam centre may add its own.</p>`)}
+${block('Your result', '<p>A provisional result comes up on the screen as soon as you finish. ACCA then takes up to 72 hours to add it to your record in MyACCA.</p>')}</div>`,
   };
 }

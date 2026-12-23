@@ -34,7 +34,7 @@ ${choice('Text size', 'size', [[.92, 'Small'], [1, 'Normal'], [1.12, 'Large'], [
 act.settings = {
   tune, how: showHow,
   set: b => { const { k, v } = b.dataset; S.set[k] = k === 'theme' ? v : +v; save(); if (k !== 'goal') applyLook(); render({ keep: true }); },
-  reset: async () => { if (await ask({ title: 'Erase all results?', text: 'This deletes every answer, mock score and flashcard record, and your exam date and daily goal. You can’t undo it unless you have a backup.', yes: 'Erase everything', danger: true })) { wipe(); await flush(); go('welcome', true); } },
+  reset: async () => { if (await ask({ title: 'Erase all results?', text: 'This deletes every answer, mock score, flashcard record and note you’ve written, and your exam date and daily goal. You can’t undo it unless you have a backup.', yes: 'Erase everything', danger: true })) { wipe(); await flush(); go('welcome', true); } },
   reports: () => {
     const text = S.reports.map(r => `${r.id}: ${r.note || '(no note)'}`).join('\n');
     const d = sheet('Problems you’ve noted', `<p class="muted gap-b">Copy these and paste them into the chat where this app was made.</p><textarea readonly id="rep" aria-label="Problems you’ve noted">${esc(text)}</textarea>`, { foot: '<button class="btn soft" data-x="clear">Clear list</button><button class="btn" data-x="copy">Copy</button>' });
@@ -75,7 +75,7 @@ async function fromFile(f) {
   putBack(b.state, b.saved ? `, saved ${new Date(b.saved).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : '');
 }
 async function putBack(state, from) {
-  const here = M.answered(S), text = `That copy has ${plural(M.answered(state), 'question')} answered${from}. ${here ? `This phone has ${here.toLocaleString('en-GB')}, which will be replaced.` : ''}`;
+  const here = M.answered(S), text = `That copy has ${plural(M.answered(state), 'question')} answered${from}. ${here ? `This phone has ${here.toLocaleString('en-GB')}. They’ll be replaced, and so will your notes.` : ''}`;
   if (!await ask({ title: here ? 'Replace your results?' : 'Restore these results?', text, yes: 'Restore', danger: !!here })) return;
   restore(state); M.refit(S); S.set.setup = true; save(); await flush();
   toast('Results restored.'); go('today');
@@ -128,6 +128,7 @@ export function welcome() {
       $('#w-exam').addEventListener('change', () => { S.set.exam = $('#w-exam').value; if (M.outlook(S)) setGoal(M.GOALS.find(n => reaches(n)) || 60); why(); });
       $('#setup .chips').addEventListener('click', e => { const b = e.target.closest('[data-focus]'); if (b) tapFocus(b); });
       why();
+      if (!S.rev) copies().then(([c]) => { if (c) $('#setup')?.insertAdjacentHTML('beforebegin', `<section class="block"><h2>Your results are still here</h2><p class="muted gap-b">The app kept a copy from ${longDay(c.t)}, with ${plural(c.n, 'answer')}.</p><button class="btn" data-act="go" data-to="backup">Bring them back</button></section>`); });
     },
   };
 }

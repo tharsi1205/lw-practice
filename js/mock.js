@@ -24,7 +24,7 @@ export function mocks() {
   return {
     tab: 'mocks', title: 'Mocks',
     top: topbar({ title: 'Mocks' }),
-    html: `<div class="pad"><header class="head"><h1>Mocks</h1><p>Two hours and 100 marks, laid out like the real exam: 45 short questions, then 5 scenarios. The questions in these four papers don’t appear in practice until you’ve sat them.</p></header>
+    html: `<div class="pad"><header class="head"><h1>Mocks</h1><p>Two hours and 100 marks, laid out like the real exam. These questions stay out of practice until you’ve sat them.</p></header>
 <div class="rows">${M.MOCKS.map(row).join('')}</div>
 <section class="block"><h2>Short on time?</h2><div class="rows">${row('short')}</div><p class="small muted gap-s">A quarter-length test at exam pace, made fresh each time from practice questions.</p></section>
 <section class="block"><h2>The real thing</h2><div class="rows">${examRow()}</div></section></div>`,
@@ -85,7 +85,7 @@ function beat() {
   if (!m || here.name !== 'sit') return clearInterval(tick);
   count();
   paint();
-  if (++beats % 5 === 0) save();
+  if (++beats % 30 === 0) save(); // answers are saved as they are given; this is only the clock
   if (m.left <= 0) { closeAll(); submit(true); }
 }
 function paint() {
@@ -104,7 +104,7 @@ async function keepAwake(on) {
     if (!on && awake) { const a = awake; awake = null; await a.release(); }
   } catch { /* the phone may refuse, for instance in Low Power Mode */ }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && here.name === 'sit') { last = Date.now(); keepAwake(true); } });
+document.addEventListener('visibilitychange', () => { if (here.name !== 'sit' || !S.mock) return; if (document.hidden) save(); else { last = Date.now(); keepAwake(true); } });
 addEventListener('hashchange', () => setTimeout(() => { if (here.name !== 'sit') keepAwake(false); }));
 
 const status = (m, id) => { const x = bank.byId.get(id), a = m.ans[id]; return M.allAnswered(x, a) ? 'done' : x.parts.some((p, i) => M.isStarted(p, a?.[i])) ? 'part-done' : ''; };
@@ -175,7 +175,7 @@ export function result(i) {
 ${costly.length ? `<section class="block"><h2>Topics that cost you most</h2><div class="rows">${costly.map(([lo, n]) => `<button class="row" data-act="go" data-to="point-${lo}"><span class="t">${esc(bank.lo.get(lo).title)}</span><span class="r">${plural(n, 'mark')} lost${icon('next')}</span></button>`).join('')}</div></section>` : ''}
 ${short ? '' : `<section class="block"><h2>Marks by area</h2><div class="areabars">${AREAS.filter(a => r.by[a.id]).map(a => [a, r.by[a.id]]).sort((p, q) => p[1][0] / p[1][1] - q[1][0] / q[1][1]).map(([a, [g, t]]) => `<button data-act="go" data-to="area-${a.id}"><span>${a.name}</span><span class="p">${g} of ${t}</span>${tape(g / t)}</button>`).join('')}</div></section>`}
 <section class="block"><h2>Go through it</h2><div class="filter">${chip('missed', 'Mistakes', list.filter(q => q.got < q.max).length)}${chip('flag', 'Flagged', list.filter(q => m.flags[q.id]).length)}${chip('all', 'All', list.length)}</div>
-<div class="rows">${show.map(q => `<button class="row num" data-act="go" data-to="review-${i}-${q.n}"><span class="list-n ${q.got === q.max ? 'good' : 'bad'}">${q.n + 1}</span><span class="t">${esc(q.x.title || q.x.parts[0].q.split('\n')[0])}</span><span class="s">${esc(M.isScenario(q.x) ? areaName(q.x.area) : bank.lo.get(q.x.los[0]).title)}</span><span class="r">${q.got}/${q.max}${icon('next')}</span></button>`).join('') || '<p class="muted gap-s">Nothing here.</p>'}</div></section></div>`,
+<div class="rows">${show.map(q => `<button class="row num" data-act="go" data-to="review-${i}-${q.n}"><span class="list-n ${q.got === q.max ? 'good' : 'bad'}">${q.n + 1}</span><span class="t">${esc(q.x.title || bank.lo.get(q.x.los[0]).title)}</span><span class="s">${esc(M.isScenario(q.x) ? areaName(q.x.area) : q.x.parts[0].q.split('\n')[0])}</span><span class="r">${q.got}/${q.max}${icon('next')}</span></button>`).join('') || '<p class="muted gap-s">Nothing here.</p>'}</div></section></div>`,
     dock: `${list.some(q => q.got < q.max) ? '<button class="btn soft" data-act="retry">Retry mistakes</button>' : ''}<button class="btn" data-act="go" data-to="today">Done</button>`,
   };
 }

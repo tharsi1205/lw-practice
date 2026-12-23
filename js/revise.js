@@ -3,8 +3,8 @@ import { AREAS, bank } from './bank.js';
 import { S, save } from './store.js';
 import * as M from './model.js';
 import { $, $$, esc, icon, tape, toast, plural, topbar } from './ui.js';
-import { figureHTML, wordHTML } from './question.js';
-import { versus, ownNote } from './parts.js';
+import { figureHTML } from './question.js';
+import { versus, wordsFold, wordHTML, ownNote } from './parts.js';
 import { go, act, render, turn, here } from './router.js';
 
 const page = (title, intro, body) => ({
@@ -56,7 +56,7 @@ export function side(id) {
   const x = bank.sides.find(s => s.id === id), at = bank.sides.indexOf(x), nxt = bank.sides[at + 1];
   if (!x) return { redirect: 'sides' };
   return {
-    ...page(esc(x.title), esc(x.intro || ''), `<div class="side">${versus(x, 'h2')}</div><section class="block"><h2>Key rules</h2><div class="links">${x.los.map(l => topicLink(bank.lo.get(l))).join('')}</div></section>${nxt ? `<section class="block"><h2>Next comparison</h2><div class="rows">${sideRow(nxt, 'next')}</div></section>` : ''}`),
+    ...page(esc(x.title), esc(x.intro || ''), `<div class="side">${versus(x, 'h2')}</div>${wordsFold(x)}<section class="block"><h2>Key rules</h2><div class="links">${x.los.map(l => topicLink(bank.lo.get(l))).join('')}</div></section>${nxt ? `<section class="block"><h2>Next comparison</h2><div class="rows">${sideRow(nxt, 'next')}</div></section>` : ''}`),
     top: topbar({ to: 'sides', label: 'Back', title: x.title }),
   };
 }

@@ -84,14 +84,14 @@ let opened = null;
 const lock = on => document.documentElement.classList.toggle('locked', on);
 export function closeSheet() { opened?.close(); }
 export function closeAll() { closeSheet(); $$('dialog.ask[open]').forEach(d => d.close()); }
-/** A panel over the page. foot stays in view while the rest scrolls. high puts it at the top, clear of the keyboard. */
+/** A panel over the page. foot stays in view while the rest scrolls. high is for typing: the panel is at the top and its button is by the heading, where the keyboard can't cover it. */
 export function sheet(title, html, { onClose, foot = '', high = false } = {}) {
   closeSheet();
   const d = document.createElement('dialog');
   d.className = `sheet${high ? ' high' : ''}`;
   d.setAttribute('aria-label', title);
   // The heading takes the focus, so it is read out first and no button is one key press away.
-  d.innerHTML = `<div class="sheet-h"><h2 tabindex="-1" autofocus>${esc(title)}</h2><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('close')}</button></div><div class="sheet-b${foot ? ' footed' : ''}" tabindex="0">${html}</div>${foot ? `<div class="sheet-f">${foot}</div>` : ''}`;
+  d.innerHTML = `<div class="sheet-h"><h2 tabindex="-1" autofocus>${esc(title)}</h2>${high ? foot : `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('close')}</button>`}</div><div class="sheet-b${foot ? ' footed' : ''}" tabindex="0">${html}</div>${foot && !high ? `<div class="sheet-f">${foot}</div>` : ''}`;
   d.addEventListener('click', e => { if (e.target === d) d.close(); });
   d.addEventListener('close', () => {
     if (opened === d) { opened = null; lock(false); }

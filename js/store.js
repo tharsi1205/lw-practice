@@ -55,14 +55,15 @@ const mirror = (text, rev) => within('readwrite', (kv, done) => { const r = kv.g
 /* One copy a day, taken as the app opens and before anything touches it, so that a mistake or a fault can be undone. */
 const pad = n => String(n).padStart(2, '0'), dayName = d => `day:${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const keepDay = (text, n) => within('readwrite', kv => {
-  const r = kv.getAllKeys(), today = dayName(new Date());
-  r.onsuccess = () => {
-    const days = r.result.filter(k => String(k).startsWith('day:')).sort();
-    if (days.includes(today)) return;
+  const today = dayName(new Date()), had = kv.get(today);
+  had.onsuccess = () => {
+    if (had.result?.n >= n) return; // a fuller copy is never swapped for an emptier one, but the day's answers so far do go in before an update
     kv.put({ text, n, t: Date.now() }, today);
-    days.slice(0, Math.max(0, days.length + 1 - DAYS)).forEach(k => kv.delete(k));
+    const r = kv.getAllKeys();
+    r.onsuccess = () => r.result.filter(k => String(k).startsWith('day:')).sort().slice(0, -DAYS).forEach(k => kv.delete(k));
   };
 });
+export const keepToday = () => { if (S.ev.length) keepDay(JSON.stringify(S), S.ev.length); };
 /** The daily copies, newest first: { t, n answers, state }. */
 export async function copies() {
   const all = await within('readonly', (kv, done) => { const out = [], c = kv.openCursor(); c.onsuccess = () => { const at = c.result; if (!at) return done(out); if (String(at.key).startsWith('day:')) out.push(at.value); at.continue(); }; });
@@ -92,7 +93,7 @@ function clean(x) {
     ...f, ...x, v: VERSION, rev: num(x.rev), created: num(x.created, 1, f.created), backup: num(x.backup), seen: num(x.seen),
     set: {
       ...s, exam: isDay(s.exam) ? s.exam : '', goal: num(s.goal, 1, 30), focus: list(s.focus).filter(a => /^[A-H]$/.test(a)),
-      theme: ['auto', 'light', 'dark'].includes(s.theme) ? s.theme : 'auto', size: num(s.size, .8, 1), setup: !!s.setup,
+      theme: ['auto', 'light', 'dark'].includes(s.theme) ? s.theme : 'auto', size: num(s.size, .8, 1), setup: !!s.setup || list(x.ev).length > 0,
       ...(s.size20 != null && { size20: [10, 20, 30].includes(s.size20) ? s.size20 : 20 }),
       ...(s.opt && { opt: { n: num(obj(s.opt).n, 1, 10), type: ['all', '1', '2', 'scenario'].includes(obj(s.opt).type) ? s.opt.type : 'all', source: ['mix', 'new', 'missed'].includes(obj(s.opt).source) ? s.opt.source : 'mix' } }),
     },
@@ -152,7 +153,7 @@ export function flush() {
   clearTimeout(timer);
   if (!dirty) return Promise.resolve(true);
   dirty = false;
-  return mirror(JSON.stringify(S), S.rev);
+  return Promise.race([mirror(JSON.stringify(S), S.rev), new Promise(r => setTimeout(r, 3000))]); // the phone can leave a write hanging
 }
 
 export function look() {

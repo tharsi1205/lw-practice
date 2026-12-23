@@ -85,6 +85,6 @@ act.all = {
   go: b => go(b.dataset.to),
   tab: b => { if (here.name === b.dataset.to) { live.retap?.(); glideTo(0); } else { move = 'none'; go(b.dataset.to); } },
   // Back to the screen before this one. A finished session or test isn't somewhere to go back to.
-  back: b => { move = 'back'; const prev = stack[stack.length - 2]; if (prev && !/^(play|sit|deck|welcome)/.test(prev)) history.back(); else go(b.dataset.to, true); },
+  back: b => { move = 'back'; const prev = stack[stack.length - 2]; if (prev && (prev === b.dataset.to || !/^(play|sit|deck|welcome)/.test(prev))) history.back(); else go(b.dataset.to, true); },
   'close-sheet': () => closeSheet(),
 };

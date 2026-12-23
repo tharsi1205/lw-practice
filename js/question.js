@@ -3,8 +3,8 @@
 import { bank } from './bank.js';
 import { isAnswered, isRight, isScenario, optionOrder, partMarks } from './model.js';
 import { $, $$, esc, icon, paras, sheet, closeSheet, toast } from './ui.js';
-import { S, save } from './store.js';
-import { linked, versus, ownNote, noteHTML } from './parts.js';
+import { S, save, storageBroken } from './store.js';
+import { linked, versus, wordsFold, fold, wordHTML, ledger, ownNote, noteHTML } from './parts.js';
 
 const words = ['no', 'one', 'two', 'three', 'four'];
 export const marksText = n => `${n} mark${n === 1 ? '' : 's'}`;
@@ -62,7 +62,7 @@ function feedback(p, a, why, seen, scene, note) {
   const head = why ? `<h2 class="fb-h plain" data-fb tabindex="-1"><span class="sr">${verdict}. </span>Why</h2>` : `<h4 class="fb-h" data-fb tabindex="-1">${got ? '' : icon(ok ? 'tick' : 'cross')}<span>${verdict}</span></h4>`;
   const main = paras(p.e, t => linked(t, seen, p.lo));
   const rest = p.s ? '' : p.o.map((o, k) => (p.w[k] && !p.a.includes(k) && !(a || []).includes(k) ? `<li><b>${esc(o)}</b> ${linked(p.w[k], seen, p.lo)}</li>` : '')).join('');
-  return `<div class="fb ${ok ? 'ok' : got ? '' : 'no'}">${head}<div class="why">${main}</div>${rest ? `<h3>Why not the others</h3><ul class="others">${rest}</ul>` : ''}${note ? noteHTML(p.lo) : ''}${lo ? `<button class="link" data-act="notes" data-lo="${p.lo}">${icon('book')}<span>Key rules: ${esc(lo.title)}</span></button>` : ''}</div>`;
+  return `<div class="fb ${ok ? 'ok' : got ? '' : 'no'}">${head}<div class="why">${main}</div>${p.sum ? `<h3>Working</h3>${ledger(p.sum)}` : ''}${rest ? `<h3>Why not the others</h3><ul class="others">${rest}</ul>` : ''}${note ? noteHTML(p.lo, pen(p.lo, 'Change it')) : ''}${lo ? `<button class="link" data-act="notes" data-lo="${p.lo}">${icon('book')}<span>Key rules: ${esc(lo.title)}</span></button>${note && !ownNote(p.lo) ? pen(p.lo, 'Add your own note') : ''}` : ''}</div>`;
 }
 
 /* ---- answering ---- */
@@ -86,7 +86,7 @@ export function answerTap(btn, item, ans, seed, changed) {
     changed();
   } else if (act === 'match') {
     const a = ans[i] || p.s.map(() => null);
-    const d = sheet('Choose a match', `<p class="muted gap-s">${esc(p.s[k].x)}</p><div role="radiogroup" aria-label="Matches">${optionOrder(item, i, seed).map(o => `<button class="choice" role="radio" aria-checked="${a[k] === o}" data-o="${o}"><span>${esc(p.o[o])}</span>${icon('tick')}</button>`).join('')}</div>`);
+    const d = sheet('Choose a match', `<p class="gap-s"><b>${esc(p.s[k].x)}</b></p><div class="rows gap-s" role="radiogroup" aria-label="Matches">${optionOrder(item, i, seed).map(o => `<button class="choice" role="radio" aria-checked="${a[k] === o}" data-o="${o}"><span>${esc(p.o[o])}</span>${icon('tick')}</button>`).join('')}</div>`);
     d.addEventListener('click', e => {
       const b = e.target.closest('[data-o]');
       if (!b) return;
@@ -98,22 +98,22 @@ export function answerTap(btn, item, ans, seed, changed) {
 }
 
 /* ---- key rules for one topic ---- */
+const pen = (lo, text) => `<button class="link" data-act="jot" data-lo="${lo}">${icon('pen')}<span>${text}</span></button>`;
 const list = (head, body) => (body ? `<h3>${head}</h3>${body}` : '');
 export const caseHTML = c => `<div><dt>${esc(c.n)}</dt><dd class="f">${esc(c.f)}</dd><dd>${esc(c.r)}</dd></div>`;
 export const figureHTML = n => `<div><dt>${esc(n.k)}</dt><dd>${esc(n.v)}</dd></div>`;
-export const wordHTML = w => `<dt>${esc(w.t)}</dt><dd>${esc(w.d)}</dd>`;
 export function notesHTML(l) {
   const seen = new Set(), rules = l.points.map(x => `<li>${linked(x, seen, l.id)}</li>`).join('');
   // Words in the rules can be tapped. The rest of this topic's words are listed.
   const own = bank.words.filter((w, i) => w.lo === l.id && !seen.has(i));
-  const pen = text => `<button class="link" data-act="jot" data-lo="${l.id}">${icon('pen')}<span>${text}</span></button>`;
-  return `<div class="note">${noteHTML(l.id, pen('Change it'))}<ul class="rules">${rules}</ul>${ownNote(l.id) ? '' : pen('Add your own note')}`
+  return `<div class="note">${noteHTML(l.id, pen(l.id, 'Change it'))}<ul class="rules">${rules}</ul>${ownNote(l.id) ? '' : pen(l.id, 'Add your own note')}`
     + (l.trap ? `<p class="trap"><b>Common mistake</b> ${esc(l.trap)}</p>` : '')
     + (l.since ? `<p class="keep"><b>Newer law</b> ${esc(l.since)}</p>` : '')
-    + bank.sides.filter(x => !x.all && x.los.includes(l.id)).map(x => `<details class="fold"><summary>${icon('next')}<span>Side by side: ${esc(x.title[0].toLowerCase() + x.title.slice(1))}</span></summary><div>${versus(x)}</div></details>`).join('')
+    + (l.work ? `<h3>Worked example</h3><p>${esc(l.work.q)}</p>${ledger(l.work.sum)}` : '')
+    + bank.sides.filter(x => !x.all && x.los.includes(l.id)).map(x => fold(`Side by side: ${esc(x.title[0].toLowerCase() + x.title.slice(1))}`, versus(x) + wordsFold(x))).join('')
     + list(seen.size ? 'Other words to know' : 'Words to know', own.length && `<dl class="defs">${own.map(w => `<div>${wordHTML(w)}</div>`).join('')}</dl>`)
     + list('Figures to know', l.numbers.length && `<dl class="figs">${l.numbers.map(figureHTML).join('')}</dl>`)
-    + list('Cases', l.cases.length && `<p class="small muted">Cases help the rules stick. The exam doesn’t ask for their names.</p><dl class="cases">${l.cases.map(caseHTML).join('')}</dl>`) + '</div>';
+    + list('Cases', l.cases.length && `<p class="small muted">The stories help the rules stick. You don’t need to remember the names.</p><dl class="cases">${l.cases.map(caseHTML).join('')}</dl>`) + '</div>';
 }
 export const showNotes = lo => { const l = bank.lo.get(lo); if (l) sheet(l.title, notesHTML(l)); };
 /** Write, change or clear the note on a topic. It is kept as they type, and however the sheet is closed. */
@@ -122,9 +122,11 @@ export function jot(lo, changed) {
   if (!l) return;
   let timer = 0;
   const keep = () => { clearTimeout(timer); const x = box.value.trim(); if (x === ownNote(lo)) return; if (x) S.notes[lo] = { x, t: Date.now() }; else delete S.notes[lo]; save(); };
-  const d = sheet('Your note', `<p class="muted">${esc(l.title)}. Put the rule in your own words, or write down what catches you out. You’ll see it with the key rules, and after each question on this topic.</p><textarea id="jot" class="gap-t" maxlength="3000" aria-label="Your note on ${esc(l.title)}">${esc(was)}</textarea>`, {
-    foot: '<button class="btn" data-x="ok">Done</button>', high: true,
-    onClose: () => { keep(); if (ownNote(lo) !== was) { toast(ownNote(lo) ? 'Note saved.' : 'Note deleted.'); changed(); } },
+  const away = () => { if (document.hidden) keep(); }; // the phone may close the app without another word
+  document.addEventListener('visibilitychange', away);
+  const d = sheet('Your note', `<textarea id="jot" maxlength="3000" aria-label="Your note on ${esc(l.title)}" aria-describedby="jot-why">${esc(was)}</textarea><p class="muted gap-t" id="jot-why">${esc(l.title)}. Put the rule in your own words, or write down what catches you out. You’ll see it with the key rules, and after each question on this topic.</p>`, {
+    foot: '<button class="btn auto" data-x="ok">Done</button>', high: true,
+    onClose: () => { document.removeEventListener('visibilitychange', away); keep(); if (ownNote(lo) !== was) { if (!storageBroken()) toast(ownNote(lo) ? 'Note saved.' : 'Note deleted.'); changed(); } },
   });
   const box = $('#jot', d);
   box.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(keep, 500); });

@@ -14,7 +14,7 @@ export const daysTo = (s, now = Date.now()) => (s ? Math.round((parseDay(s) - mi
 export const SHARE = { A: .08, B: .22, C: .10, D: .19, E: .12, F: .13, G: .07, H: .09 };
 export const MINUTES_PER_MARK = 1.2;
 const GAPS = [3, 5, 7, 7, 12, 25];
-const REPEAT = .2; // share of a session that repeats questions already seen, while there are new ones left
+const REPEAT = [.2, .3]; // share of a session that repeats questions already seen, while there are new ones left: more of them once mistakes pile up
 export const ENOUGH = 40;
 
 /* ---- marking ---- */
@@ -82,31 +82,31 @@ export function toggleFlag(S, id) {
 }
 
 /* ---- what the student knows ---- */
-const K = 1.5, FADE = .8, LEARN = .03;
+const K = 1.5, FADE = .8, LEARN = .03, AGAIN = .25; // AGAIN: how much an answer to a question seen before counts towards the estimated mark, since the exam's questions will be new
 let memo = { ev: null, n: -1, rev: -1 };
 export function outcomes(S) {
   if (memo.ev === S.ev && memo.n === S.ev.length && memo.rev === S.rev) return memo.v;
-  const v = new Map(bank.los.map(l => [l.id, { id: l.id, n: 0, right: 0, s: 0, w: 0, last: 0, lastOk: 0, luck: 0, state: 'none', run: [], seen: new Set() }]));
+  const v = new Map(bank.los.map(l => [l.id, { id: l.id, n: 0, right: 0, s: 0, w: 0, es: 0, ew: 0, last: 0, lastOk: 0, state: 'none', run: [], seen: new Set() }]));
   let got = 1.8, met = 6; // right on the first try at a point: a guess (.3) to begin with, then the student's own record
   // Recent answers count most. Every explanation read adds a little.
   const strength = o => Math.min(1, (o.s + got / met * K) / (o.w + K) + LEARN * o.w);
   for (const [t, id, part, ok, guess] of S.ev) {
     const o = v.get(bank.byId.get(id)?.parts[part]?.lo);
     if (!o) continue;
-    const key = id + '/' + part, weight = o.seen.has(key) ? .5 : 1;
+    const key = id + '/' + part, again = o.seen.has(key), weight = again ? .5 : 1, fair = again ? AGAIN : 1;
     if (!o.n) { got += ok; met++; }
     o.seen.add(key);
     o.s = o.s * FADE + weight * (ok ? (guess ? .4 : 1) : 0);
-    o.luck = o.luck * FADE + weight * (ok && guess ? .6 : 0);
     o.w = o.w * FADE + weight;
+    o.es = o.es * FADE + fair * ok; // a lucky guess counts in full here, as it would in the exam
+    o.ew = o.ew * FADE + fair;
     o.n++; o.right += ok; o.last = t; o.lastOk = ok; o.run = [...o.run, ok].slice(-5);
     const m = strength(o); // a label comes off later than it goes on, so it doesn't flicker
     o.state = o.n >= 4 && m >= (o.state === 'strong' ? .75 : .85) ? 'strong' : o.n >= 2 && m < (o.state === 'weak' ? .6 : .5) ? 'weak' : 'mid';
   }
   for (const o of v.values()) {
     o.mastery = strength(o);
-    // Chance of a mark in the exam, where a lucky guess counts in full. Cautious about how much reading explanations adds.
-    o.chance = Math.min(1, (o.s + o.luck + got / met * K) / (o.w + K) + LEARN / 3 * o.w);
+    o.chance = (o.es + got / met * K) / (o.ew + K); // of a mark on a new question
     o.secure = o.n ? Math.min(1, Math.max(0, (o.mastery - .5) / .35)) * Math.min(1, o.n / 4) : 0; // 1 once a topic is strong, 0 while it is weak
   }
   memo = { ev: S.ev, n: S.ev.length, rev: S.rev, v };
@@ -156,7 +156,7 @@ export function outlook(S, now = Date.now()) {
   const days = goal => Math.ceil(unseen / (goal * share)), need = days(S.set.goal);
   return { unseen, total: pool.length, ready: need <= left ? midnight(now, need) : 0, reach: Math.min(pool.length, Math.round((pool.length - unseen + left * S.set.goal * share) / 10) * 10), better: GOALS.find(g => g > S.set.goal && days(g) <= left) || 0 };
 }
-const NEW_SHARE = 1 - REPEAT;
+const NEW_SHARE = .72; // what is left for new questions over a few weeks, tried out on made-up students
 const MOCK_DAYS = [13, 9, 5, 2]; // days before the exam
 /** The best day for each mock still to sit, as { k, t, due }. With less time left they are spread over what there is, no more than one a day. */
 export function mockDates(S, now = Date.now()) {
@@ -241,7 +241,8 @@ export function smart(S, n = 20, now = Date.now(), seed = now) {
   const late = (a, b) => (S.q[b.id].w || 0) - (S.q[a.id].w || 0) || S.q[a.id].d - S.q[b.id].d, due = single.filter(x => isDue(S.q[x.id], now)).sort(late);
   const old = worst.filter(o => ![...out.keys()].some(id => bank.byId.get(id).los[0] === o.id)).map(o => single.filter(x => x.los[0] === o.id && S.q[x.id]?.l < midnight(now)).sort(late)[0]);
   old.forEach(x => x && take(x, 'weak'));
-  due.filter(x => !out.has(x.id)).slice(0, Math.ceil(n * REPEAT) - old.filter(Boolean).length).forEach(x => take(x, 'review'));
+  const share = Math.min(REPEAT[1], REPEAT[0] + due.filter(x => S.q[x.id].w).length / 200);
+  due.filter(x => !out.has(x.id)).slice(0, Math.ceil(n * share) - old.filter(Boolean).length).forEach(x => take(x, 'review'));
 
   // One scenario once an area has had some practice.
   if (n >= 10) {

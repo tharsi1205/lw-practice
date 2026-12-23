@@ -26,7 +26,7 @@ export function practise() {
 <div id="found">${found()}</div>
 <div id="browse" ${term ? 'hidden' : ''}>
 <div class="tiles gap-t">${tile('data-act="mistakes"', wrong, `${wrong === 1 ? 'Mistake' : 'Mistakes'} to clear`, !wrong)}${tile('data-act="scenes"', scenes || icon('facts'), scenes ? 'New scenarios, two at a time' : 'Scenarios, two at a time')}${tile('data-act="go" data-to="cards"', due || icon('cards'), due ? 'Flashcards due' : 'Flashcards')}${tile('data-act="flags"', fl, 'Flagged', !fl)}</div>
-<section class="block"><h2>By topic</h2><div class="rows">${AREAS.map(a => {
+<section class="block"><h2>By area</h2><div class="rows">${AREAS.map(a => {
       const items = inPractice(bank.area.get(a.id).items), done = items.filter(x => S.q[x.id]?.n).length, sec = M.secure(S, a.id);
       return `<button class="row lead" data-act="go" data-to="area-${a.id}"><span class="l">${a.id}</span><span class="t">${a.name}</span><span class="s">${done ? `${pct(sec)}, ${done} of ${items.length} seen` : `${items.length} questions`}</span>${tape(sec)}<span class="r">${icon('next')}</span></button>`;
     }).join('')}</div></section>
@@ -45,8 +45,15 @@ let counting = 0;
 function count() { clearTimeout(counting); counting = setTimeout(() => { const n = $$('#found .row').length; if (term.length > 1) say(n ? plural(n, 'result') : 'Nothing found'); }, 700); }
 function found() {
   if (term.length < 2) return term ? '<p class="muted gap-t">Keep typing…</p>' : '';
-  const q = term.toLowerCase().replace(/'/g, '’'), hit = s => s.toLowerCase().includes(q), starts = s => s.toLowerCase().startsWith(q);
-  const mk = s => { const i = s.toLowerCase().indexOf(q); return i < 0 ? esc(s) : esc(s.slice(0, i)) + `<mark>${esc(s.slice(i, i + q.length))}</mark>` + esc(s.slice(i + q.length)); };
+  return results(true) || results(false) || `<p class="muted gap-t">Nothing matches “${esc(term)}”. Try one word, such as “offer” or “dividend”.</p>`;
+}
+/** front: only match the start of a word, so that "VAT" doesn't find "novation". */
+function results(front) {
+  const q = term.toLowerCase().replace(/'/g, '’').replace(/\s+/g, ' '), low = s => s.toLowerCase().replace(/\u00a0/g, ' ');
+  // "For example" is all over the place, and it isn't what somebody typing "exam" is after.
+  const at = s => { s = low(s); for (let i = s.indexOf(q); i >= 0; i = s.indexOf(q, i + 1)) if ((!front || !/[\p{L}\p{N}]/u.test(s[i - 1] || ' ')) && !(s.startsWith('example', i) && q.length < 7)) return i; return -1; };
+  const hit = s => at(s) >= 0, starts = s => at(s) === 0;
+  const mk = s => { const i = at(s); return i < 0 ? esc(s) : esc(s.slice(0, i)) + `<mark>${esc(s.slice(i, i + q.length))}</mark>` + esc(s.slice(i + q.length)); };
   const rank = (list, ...tests) => list.map(x => [tests.findIndex(t => t(x)), x]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]).slice(0, 12).map(x => x[1]);
   const words = rank(bank.words, w => starts(w.t), w => [w.t, ...(w.also || [])].some(hit), w => hit(w.d));
   const los = rank(bank.los, l => hit(l.title), l => l.points.some(hit), l => l.numbers.some(n => hit(n.k) || hit(n.v)));
@@ -54,13 +61,23 @@ function found() {
   const sides = rank(bank.sides, x => hit(x.title), x => (x.cols || []).some(hit));
   const part = (name, rows) => (rows.length ? `<section class="block"><h2>${name}</h2><div class="rows">${rows.join('')}</div></section>` : '');
   const row = (what, t, s) => `<button class="row" ${what}><span class="t">${t}</span><span class="s">${s}</span><span class="r">${icon('next')}</span></button>`;
-  const html = part('Words', words.map(w => row(`data-act="word" data-w="${bank.words.indexOf(w)}"`, mk(w.t), mk(w.d))))
+  return part('In this app', PAGES.filter(([, t, , more]) => hit(t) || hit(more)).map(([to, t, s]) => row(`data-act="go" data-to="${to}"`, mk(t), s)))
+    + part('Words', words.map(w => row(`data-act="word" data-w="${bank.words.indexOf(w)}"`, mk(w.t), mk(w.d))))
     + part('Topics', los.map(l => { const pt = hit(l.title) ? '' : l.points.find(hit) || l.numbers.map(n => `${n.k}: ${n.v}`).find(hit) || ''; return row(`data-act="go" data-to="point-${l.id}"`, mk(l.title), pt ? mk(pt) : esc(bank.area.get(l.id[0]).name)); }))
     + part('Your notes', bank.los.filter(l => hit(ownNote(l.id))).map(l => row(`data-act="go" data-to="point-${l.id}"`, esc(l.title), mk(ownNote(l.id)))))
     + part('Side by side', sides.map(x => row(`data-act="go" data-to="side-${x.id}"`, mk(x.title), esc(x.intro))))
     + part('Cases', cases.map(({ c, at }) => row(`data-act="case" data-c="${at}"`, mk(c.n), mk(c.r))));
-  return html || `<p class="muted gap-t">Nothing matches “${esc(term)}”. Try one word, such as “offer” or “dividend”.</p>`;
 }
+/** The app's own pages: where, name, what is there, and other words that should find it. */
+const PAGES = [
+  ['exam', 'How the exam works', 'Timing, kinds of question and what to bring', 'exam, pass mark, section A, section B, calculator, ID, results'],
+  ['mocks', 'Mocks', 'Four full papers and a short test', 'mock exam, practice paper, test, timed'],
+  ['figures', 'Figures', 'Time limits, majorities and amounts', 'numbers, deadlines, days, percentages'],
+  ['traps', 'Common mistakes', 'One for every topic', 'traps'],
+  ['cards', 'Flashcards', 'Words, figures and cases', 'cards'],
+  ['settings', 'Settings', 'Exam date, daily goal, text size and colours', 'dark mode, exam date, goal, text size, reset'],
+  ['backup', 'Back up and restore', 'Save a copy of your results, or bring one back', 'backup, save, copy, new phone'],
+];
 const topicLink = lo => `<button class="link" data-act="go" data-to="point-${lo}">${icon('book')}<span>${esc(bank.lo.get(lo).title)}</span></button>`;
 act.practise = {
   ...starters, clear,
@@ -81,7 +98,7 @@ export function area(id) {
     top: topbar({ to: 'practise', label: 'Back to Practise', title: a.name }),
     html: `<div class="pad"><header class="head"><h1>${a.name}</h1><p>${n ? `${plural(n, 'answer')} so far, ${Math.round(right / n * 100)}% right.` : 'Not started yet. Read a topic’s key rules first, or go straight in.'}</p></header>
 ${tape(sec)}<p class="small muted gap-xs gap-b">${pct(sec)}</p>
-<button class="btn" data-act="go-area" ${have ? '' : 'disabled'}>${have ? `Practise ${optText(o, have)}` : o.source === 'missed' ? `No ${kindText(o)} to put right here` : `No new ${kindText(o)} left here`}</button><div class="mid-row"><button class="link" data-act="options">Change what’s in it</button></div>
+<button class="btn" data-act="go-area" ${have ? '' : 'disabled'}>${have ? `Practise ${optText(o, have)}` : o.source === 'missed' ? `No ${kindText(o)} to put right here` : `No new ${kindText(o)} left here`}</button><div class="mid-row"><button class="link" data-act="options">Choose the questions</button></div>
 ${Object.entries(a.subs).map(([s, name]) => `<section class="block"><h2>${name}</h2><div class="rows">${mine.filter(x => x.id.startsWith(s)).map(topicRow).join('')}</div></section>`).join('')}</div>`,
   };
 }
@@ -90,7 +107,7 @@ act.area = {
   options: () => {
     const o = opt(), id = here.args[0];
     const seg = (k, list) => `<div class="chips">${list.map(([v, t]) => `<button class="chip" data-k="${k}" data-v="${v}" aria-pressed="${String(o[k]) === v}">${t}</button>`).join('')}</div>`;
-    const d = sheet('What’s in it', `<h3>How many</h3>${seg('n', [['10', '10'], ['20', '20'], ['30', '30'], ['999', 'All']])}<h3 class="gap-t">Kind</h3>${seg('type', [['all', 'Everything'], ['1', '1 mark'], ['2', '2 marks'], ['scenario', 'Scenarios']])}<h3 class="gap-t">Which ones</h3>${seg('source', [['mix', 'New ones first'], ['new', 'Only new'], ['missed', 'Only mistakes']])}<p class="muted gap-t" id="avail" role="status"></p>`, { foot: '<button class="btn" data-x="ok">Done</button>', onClose: () => { if (here.name === 'area') render({ keep: true }); } });
+    const d = sheet('Choose the questions', `<h3>How many</h3>${seg('n', [['10', '10'], ['20', '20'], ['30', '30'], ['999', 'All']])}<h3 class="gap-t">Kind</h3>${seg('type', [['all', 'Everything'], ['1', '1 mark'], ['2', '2 marks'], ['scenario', 'Scenarios']])}<h3 class="gap-t">Which ones</h3>${seg('source', [['mix', 'New ones first'], ['new', 'Only new'], ['missed', 'Only mistakes']])}<p class="muted gap-t" id="avail" role="status"></p>`, { foot: '<button class="btn" data-x="ok">Done</button>', onClose: () => { if (here.name === 'area') render({ keep: true }); } });
     const avail = () => { const n = M.poolSize(S, { ...o, area: id }); $('#avail', d).textContent = n ? `${plural(n, 'question')} available.` : 'None left of this kind.'; };
     avail();
     d.addEventListener('click', e => {
@@ -110,7 +127,7 @@ export function point(id) {
   return {
     tab: 'practise', title: l.title,
     top: topbar({ to: `area-${a.id}`, label: 'Back', note: `${a.name}, ${id}`, title: l.title }),
-    html: `<div class="pad"><header class="head"><h1>${esc(l.title)}</h1><p>${stateTag(o)}${o.n ? `<span class="after">${o.right} of ${o.n} right, last tried ${when(o.last)}</span>` : ''}</p></header>
+    html: `<div class="pad"><header class="head"><h1>${esc(l.title)}</h1><p>${stateTag(o)}${o.n ? `<span class="after">${o.right} of ${o.n} right, ${when(o.last)}</span>` : ''}</p></header>
 <div class="btns flow">${practise}${cards ? `<button class="btn soft fit" data-act="deck">${plural(cards, 'card')}</button>` : ''}</div>
 <p class="small muted gap-s">${fresh ? `${fresh} you haven’t seen` : 'You’ve seen every question on this'}</p>
 <section class="block"><h2>Key rules</h2>${notesHTML(l)}</section>

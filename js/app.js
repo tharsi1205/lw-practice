@@ -1,6 +1,6 @@
 // Starts the app, keeps it up to date and brings it back to life when it is picked up again.
 import { load as loadBank, bank } from './bank.js';
-import { S, load as loadState, save, flush, protect, listen, catchUp, exportText, wipe } from './store.js';
+import { S, load as loadState, save, flush, protect, listen, catchUp, exportText, wipe, keepToday } from './store.js';
 import { $, toast, ask } from './ui.js';
 import { dayKey, refit, toggleFlag } from './model.js';
 import { views, act, start, render, here } from './router.js';
@@ -31,7 +31,7 @@ Object.assign(act.all, {
   } catch (e) {
     console.error(e);
     $('#main').innerHTML = '<div class="boot"><p>The questions didn’t load. Check your connection, then try again.</p><button class="btn auto" id="retry">Try again</button></div>';
-    $('#retry').onclick = () => location.reload();
+    $('#retry').onclick = lwAgain;
     return;
   }
   worker(); // first, so that a fix can arrive even if something below goes wrong
@@ -50,16 +50,17 @@ Object.assign(act.all, {
 
 /** Shown if the first screen can't be drawn, so there is always a way to keep the results and carry on. */
 function rescue() {
-  $('#main').innerHTML = '<div class="boot"><p>Something in your saved results is stopping the app from opening. Save a copy of them first, then start again.</p><button class="btn auto" id="r-save">Save my results</button><button class="btn soft auto" id="r-load">Try again</button><button class="link" id="r-wipe">Start again with nothing saved</button></div>';
+  $('#main').innerHTML = '<div class="boot"><p>Something went wrong and this screen didn’t open. Your results are still on this phone. Save a copy of them, then try again.</p><button class="btn auto" id="r-save">Save my results</button><button class="btn soft auto" id="r-load">Try again</button><button class="link" id="r-wipe">Start again with nothing saved</button></div>';
   $('#r-save').onclick = async () => {
     const file = new File([exportText()], `lw-practice-backup-${dayKey()}.json`, { type: 'application/json' });
     try { if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] }); else { await navigator.clipboard.writeText(exportText()); toast('Copied. Paste it into a note to keep it.'); } } catch (e) { if (e.name !== 'AbortError') toast('That didn’t work. Please try again.'); }
   };
-  $('#r-load').onclick = () => location.reload();
+  $('#r-load').onclick = lwAgain;
   $('#r-wipe').onclick = async () => { if (await ask({ title: 'Erase all results?', text: 'You can’t undo this.', yes: 'Erase everything', danger: true })) { wipe(); await flush(); location.replace('./'); } };
 }
 
 addEventListener('pagehide', () => flush());
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 
 /* An installed app is put aside and picked up again rather than reloaded, so bring the screen up to date. */
 let drawn = dayKey();
@@ -68,6 +69,7 @@ function freshen() {
   const newer = catchUp(), newDay = dayKey() !== drawn;
   drawn = dayKey();
   if (newer) refit(S);
+  if (newDay) keepToday(); // an installed app can stay open for days
   if (newer || (newDay && !$('#main').classList.contains('full'))) render({ keep: true });
 }
 document.addEventListener('visibilitychange', freshen);
@@ -80,7 +82,7 @@ async function worker() {
   const sw = navigator.serviceWorker;
   if (!sw) return;
   let reg = null, ctl = sw.controller, waiting = false;
-  sw.addEventListener('controllerchange', () => { const first = !ctl; ctl = sw.controller; if (!first) location.reload(); }); // the first time is only the new copy taking charge
+  sw.addEventListener('controllerchange', () => { const first = !ctl; ctl = sw.controller; if (first) return; if (busy()) addEventListener('hashchange', () => location.reload(), { once: true }); else location.reload(); }); // the first time is only the new copy taking charge
   const busy = () => ['play', 'sit', 'deck', 'welcome'].includes(here.name) || !!$('dialog[open]');
   const swap = () => reg.waiting?.postMessage('update');
   /** now: the app has just been opened, so change over without asking. */
