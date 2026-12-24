@@ -52,6 +52,7 @@ function put(S, item, ans, prev, { src, now, guess }) {
   item.parts.forEach((p, i) => {
     const ok = isRight(p, ans?.[i]);
     if (!ok) all = false;
+    if (src === 'm' && !isStarted(p, ans?.[i])) return; // left blank in a mock: a question to go over, but it says nothing about the topic
     S.ev.push([now, item.id, i, ok ? 1 : 0, ok && guess ? 1 : 0, src]);
   });
   S.q[item.id] = next(prev, all, guess, now);
@@ -212,7 +213,9 @@ export function choose(S, o, now = Date.now()) {
   if (o.area) pool = pool.filter(x => x.area === o.area);
   if (o.lo) pool = pool.filter(x => x.los.includes(o.lo) && (!isScenario(x) || x.los.every(l => l === o.lo || v.get(l).n))); // no scenario on rules they haven't met
   if (o.type === '1' || o.type === '2') pool = pool.filter(x => !isScenario(x) && x.m === +o.type);
+  if (o.type === 'short') pool = pool.filter(x => !isScenario(x));
   if (o.type === 'scenario') pool = pool.filter(isScenario);
+  if (o.type === 'sum') pool = pool.filter(x => x.parts.some(p => p.sum));
   if (o.source === 'missed') pool = pool.filter(x => S.q[x.id]?.w);
   if (o.source === 'flagged') pool = pool.filter(x => S.q[x.id]?.f);
   if (o.source === 'new') pool = pool.filter(x => !S.q[x.id]?.n);

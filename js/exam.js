@@ -1,5 +1,5 @@
 // The real exam: how the time divides, how to read each kind of question, and what to bring.
-import { esc, icon, topbar } from './ui.js';
+import { esc, icon, topbar, toast } from './ui.js';
 import { bank } from './bank.js';
 import { versus, ownNote } from './parts.js';
 
@@ -34,9 +34,16 @@ const BRING = [
   'Turn your phone and smart watch off, and tell the staff you have them. They’ll say where to put them.',
   'Check your booking for when to arrive.',
 ];
+const SPECIMEN = 'https://specimen.accaglobal.com/fls.html';
 const list = xs => `<ul class="rules">${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
 const block = (title, body) => `<section class="block"><h2>${title}</h2>${body}</section>`;
 const row = (to, t, s) => `<button class="row" data-act="go" data-to="${to}"><span class="t">${t}</span><span class="s">${s}</span><span class="r">${icon('next')}</span></button>`;
+
+/** ACCA's own specimen, which needs a computer. So the link can be sent on, as well as opened. */
+export const realScreens = () => `<p class="muted">ACCA has a specimen LW exam on its website, with answers. Try it once on a computer, so nothing about the screens surprises you. Choose LW(ENG), and let the page open a new window.</p><div class="links"><button class="link" data-act="send">${icon('share')}<span>Send the link to your computer</span></button><a class="link" href="${SPECIMEN}" target="_blank" rel="noopener">${icon('next')}<span>Open it here</span></a></div>`;
+export async function sendLink() {
+  try { if (navigator.share) await navigator.share({ title: 'ACCA specimen LW exam', url: SPECIMEN }); else { await navigator.clipboard.writeText(SPECIMEN); toast('Link copied.'); } } catch (e) { if (e.name !== 'AbortError') toast('That didn’t work. Open the page here and send it from there.'); }
+}
 
 /** What to look over at the very end. */
 export const lastLook = () => row('figures', 'Figures', 'Time limits, majorities and amounts') + row('sides', 'Side by side', 'Things that are easy to mix up') + row('traps', 'Common mistakes', 'One for every topic') + (bank.los.some(l => ownNote(l.id)) ? row('notes', 'Your notes', 'What you’ve written, topic by topic') : '');
@@ -51,7 +58,7 @@ export function exam() {
 ${block('Are you on time?', `<p class="muted gap-b">How far you should be when this much time is left.</p>${versus(PACE)}`)}
 ${block('Each kind of question', `<p class="muted">Questions test the rules and how they apply. You won’t be asked for the names of cases, their dates or section numbers.</p><dl class="defs">${KINDS.map(([t, d]) => `<div><dt>${esc(t)}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl>`)}
 ${block('When you’re stuck', list(STUCK))}
-${block('See the real screens', `<p class="muted">ACCA has a specimen LW exam on its website. Try it once on a computer, so nothing about the screens surprises you.</p><a class="link" href="https://www.accaglobal.com/uk/en/student/exam-support-resources/fundamentals-exams-study-resources/f4/lw-specimen-exams.html" target="_blank" rel="noopener">Open ACCA’s specimen exam page</a>`)}
+${block('See the real screens', realScreens())}
 ${block('The evening before', `<p class="muted">Nothing new now. Look over these, then get some sleep.</p><div class="rows gap-t">${lastLook()}</div>`)}
 ${block('On the day', `${list(BRING)}<p class="small muted gap-t">From ACCA’s exam rules, checked in December 2026. Your exam centre may add its own.</p>`)}
 ${block('Your result', '<p>A provisional result comes up on the screen as soon as you finish. ACCA then takes up to 72 hours to add it to your record in MyACCA.</p>')}</div>`,

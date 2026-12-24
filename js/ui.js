@@ -58,6 +58,7 @@ document.addEventListener('touchstart', () => {}, { passive: true });
 // When a tap changes what is under the finger, the second half of a double tap must not press the new
 // thing. So for a moment after a change, taps in the same place are ignored. Keyboard presses (detail 0) are not.
 let calm = 0, spot = { x: -99, y: -99 };
+document.addEventListener('toggle', e => { if (e.target.matches('details')) hush(300); }, true); // a double tap opens a fold once
 export const hush = (ms = 400) => { calm = performance.now() + ms; };
 addEventListener('click', e => {
   if (!e.detail) return;

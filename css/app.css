@@ -44,7 +44,7 @@
 *,*::before,*::after{box-sizing:border-box}
 html{font-size:calc(17px*var(--scale));-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--bg);scroll-padding:5rem 0 9rem}
 body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:400 1rem/1.5 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-h1,h2,h3,h4,p,ul,ol,dl,dd,figure,fieldset,legend{margin:0;padding:0}
+h1,h2,h3,h4,h5,p,ul,ol,dl,dd,figure,fieldset,legend{margin:0;padding:0}
 fieldset{border:0;min-width:0}
 ul,ol{list-style:none}
 table{border-collapse:collapse;width:100%}
@@ -100,6 +100,7 @@ h3{font:600 1rem/1.35 var(--sans)}
 .link{color:var(--fill);font-weight:600;padding:.6rem 0;min-height:44px;display:inline-flex;align-items:center;gap:.4rem;line-height:1.3}
 .h .link{padding-block:.4rem;margin-block:-.4rem}
 .link .i{width:1.1rem;height:1.1rem;stroke-width:2.2}
+a.link{text-decoration:none}
 .inline{color:var(--fill);font-weight:600;padding:.7rem .2rem;margin:-.7rem 0}
 .quiet{color:var(--ink2);font-size:.9rem;min-height:44px;padding:.5rem .8rem;text-decoration:underline;text-underline-offset:.2em;text-decoration-color:var(--edge)}
 .mid-row{text-align:center;margin-top:.3rem}
@@ -180,7 +181,7 @@ h3{font:600 1rem/1.35 var(--sans)}
 .hero .btn{margin-top:1.1rem}
 .hero .mix{margin-top:.7rem;font-size:.9rem;line-height:1.45;text-align:center;color:var(--on-field2)}
 .hero .mix b{color:var(--on-field);font-weight:650}
-.hero .mix button{color:var(--on-field);font-weight:650;text-decoration:underline;text-underline-offset:.18em;text-decoration-thickness:1px;padding:.55rem .2rem;margin:-.55rem 0}
+.hero .mix button{color:var(--on-field);font-weight:650;text-decoration:underline;text-underline-offset:.18em;text-decoration-thickness:1px;padding:.65rem .2rem;margin:-.65rem 0}
 .sign{height:min(12.4rem,33dvh,58vw);width:auto;display:block;margin-inline:auto;overflow:visible}
 @keyframes ink{from{stroke-dasharray:var(--was,0 300)}}
 .sign-cap{display:block;text-align:center;font-size:.9rem;line-height:1.3;color:var(--on-field2);margin-top:.5rem}
@@ -274,6 +275,7 @@ h3+.chips,h3+.seg{margin-top:.6rem}
 .info{background:var(--wash);border-radius:.9rem;padding:.9rem 1.1rem;line-height:1.45}
 
 /* ---- key rules, dictionary and comparisons ---- */
+.note .intro{font-size:1.07rem;line-height:1.5;margin-bottom:.6rem;text-wrap:pretty}
 .rules li{position:relative;padding:.55rem 0 .55rem 1.5rem;border-bottom:1px solid var(--line)}
 .rules li:last-child{border-bottom:0}
 .rules li::before{content:"";position:absolute;left:0;top:1.05rem;width:.8rem;height:.42rem;background:var(--fill);clip-path:polygon(0 0,100% 0,calc(100% - .22rem) 50%,100% 100%,0 100%)}
@@ -306,6 +308,7 @@ div.side,.fold>div{container-type:inline-size}
 .fold summary svg{flex:none;transition:rotate .2s}
 .fold[open]>summary svg{rotate:90deg}
 .fold>div{padding-bottom:1.2rem}
+.fold>div>.fold:last-child{border-bottom:0;margin-bottom:-1.2rem}
 .letter{margin-top:1.4rem}
 .letter h2{color:var(--fill);border-bottom:1px solid var(--line);padding-bottom:.3rem}
 .under{padding:.4rem 0 .9rem;border-bottom:1px solid var(--line)}
@@ -412,7 +415,8 @@ mark{background:var(--track);color:inherit;border-radius:2px}
 .fb-h .i{stroke-width:2.8}
 .fb.ok .fb-h{color:var(--ok)}.fb.no .fb-h{color:var(--bad)}.fb .fb-h.plain{color:inherit}
 .why p+p{margin-top:.6rem}
-.fb h3{margin-top:1rem}
+.ledger+.why{margin-top:.9rem}
+.fb :is(h3,h5){margin-top:1rem;font:600 1rem/1.35 var(--sans)}
 .others li{margin-top:.45rem;font-size:.9rem;line-height:1.42;color:var(--ink2)}
 .others b{display:block;color:var(--ink);font-weight:600}
 .fb .link{padding-bottom:0}
@@ -423,6 +427,13 @@ mark{background:var(--track);color:inherit;border-radius:2px}
 .ledger td{width:1%;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ledger .total :is(th,td){font-weight:650}
 .ledger .total td{border-top:1px solid var(--ink2)}
+.ledger .total+.total td{border-top:0}
+.fb,.note{container-type:inline-size}
+@container (max-width:12.5rem){
+.ledger tr{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:.6rem}
+.ledger th{padding-right:0}
+.ledger td{width:auto;margin-left:auto}
+}
 .ledger .total:not(:last-child) :is(th,td){padding-bottom:.85rem}
 .ledger .k th{font-weight:650;color:var(--ink2)}
 .tail{display:flex;flex-wrap:wrap;justify-content:center;margin-top:1.1rem}
@@ -477,6 +488,7 @@ mark{background:var(--track);color:inherit;border-radius:2px}
 .legend span{display:inline-flex;gap:.45rem;align-items:center}
 .legend .cell{width:1rem;height:1rem}
 .chart{position:relative}
+#c-est{min-height:170px}#c-days{min-height:150px}
 .chart svg{display:block;width:100%;overflow:visible}
 .chart text{font:400 12px var(--sans);fill:var(--ink2);font-variant-numeric:tabular-nums}
 .chart text.v{fill:var(--ink);font-weight:650;font-size:13px}

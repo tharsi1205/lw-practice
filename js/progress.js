@@ -29,7 +29,7 @@ export function progress() {
 <section class="block"><h2>All ${bank.los.length} topics</h2><div class="strips">${AREAS.map(a => { const los = bank.area.get(a.id).los.map(l => M.label(v.get(l.id))).sort((x, y) => ORDER.indexOf(x) - ORDER.indexOf(y)), bad = los.filter(s => s === 'weak').length; return `<button data-act="go" data-to="area-${a.id}"><span class="t">${a.name}</span><span class="w">${bad ? `${bad} weak` : ''}</span><span class="p">${Math.round(M.secure(S, a.id) * 100)}%</span><span class="cells" aria-hidden="true">${los.map(s => `<i class="cell ${s}"></i>`).join('')}</span></button>`; }).join('')}</div><p class="legend">${ORDER.map(s => `<span><i class="cell ${s}"></i>${M.STATE[s]} (${states[s]})</span>`).join('')}</p></section>
 <section class="block"><div class="h"><h2>Questions a day</h2><span class="small muted">Goal ${S.set.goal}</span></div><div class="chart" id="c-days"></div><p class="tip" id="t-days" aria-live="polite"></p></section>
 ${mockScores()}${sessions()}</div>`,
-    mount: root => { const draw = () => { estChart(); dayChart(); }; draw(); ro?.disconnect(); ro = new ResizeObserver(draw); ro.observe(root); },
+    mount: root => { ro?.disconnect(); ro = new ResizeObserver(() => { estChart(); dayChart(); }); ro.observe(root); },
     unmount: () => { ro?.disconnect(); ro = null; },
   };
 }

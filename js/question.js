@@ -45,7 +45,7 @@ function statements(item, i, a = [], seed, show, seen) {
     const v = a?.[k] ?? null;
     let ctl;
     if (show) {
-      const ok = v === s.v, word = x => (p.t === 'tf' ? valueText(p, x).toLowerCase() : `“${valueText(p, x)}”`);
+      const ok = v === s.v, word = x => (p.t === 'tf' ? valueText(p, x).toLowerCase() : `“${valueText(p, x).replace(/“/g, '‘').replace(/”/g, '’')}”`);
       ctl = `<div class="verdict ${ok ? 'good' : 'bad'}">${icon(ok ? 'tick' : 'cross')}<div>${ok ? `<span class="sr">Correct: </span><b>${esc(valueText(p, s.v))}</b>` : `${v == null ? 'You left this blank.' : `You said ${esc(word(v))}.`} <b>It’s ${esc(word(s.v))}.</b>`}${p.w[k] ? `<small>${linked(p.w[k], seen, p.lo)}</small>` : ''}</div></div>`;
     } else if (p.t === 'tf') {
       ctl = `<div class="seg" role="radiogroup" aria-labelledby="s-${i}-${k}">${[true, false].map(b => `<button role="radio" aria-checked="${v === b}" class="${v === b ? 'sel' : ''}" data-act="say" data-p="${i}" data-k="${k}" data-v="${b ? 1 : 0}">${b ? 'True' : 'False'}</button>`).join('')}</div>`;
@@ -59,10 +59,10 @@ function statements(item, i, a = [], seed, show, seen) {
 function feedback(p, a, why, seen, scene, note) {
   const ok = isRight(p, a), got = ok ? 0 : partMarks(p, a, scene), lo = bank.lo.get(p.lo), verdict = ok ? 'Correct' : got ? `Partly right, ${got} of ${marksText(p.m)}` : isAnswered(p, a) ? 'Not this time' : 'Not answered';
   // After checking, the heading takes the focus, so the verdict is read out before the explanation.
-  const head = why ? `<h2 class="fb-h plain" data-fb tabindex="-1"><span class="sr">${verdict}. </span>Why</h2>` : `<h4 class="fb-h" data-fb tabindex="-1">${got ? '' : icon(ok ? 'tick' : 'cross')}<span>${verdict}</span></h4>`;
+  const sub = scene ? 'h5' : 'h3', head = why ? `<h2 class="fb-h plain" data-fb tabindex="-1"><span class="sr">${verdict}. </span>Why</h2>` : `<${scene ? 'h4' : 'h2'} class="fb-h" data-fb tabindex="-1">${got ? '' : icon(ok ? 'tick' : 'cross')}<span>${verdict}</span></${scene ? 'h4' : 'h2'}>`;
   const main = paras(p.e, t => linked(t, seen, p.lo));
   const rest = p.s ? '' : p.o.map((o, k) => (p.w[k] && !p.a.includes(k) && !(a || []).includes(k) ? `<li><b>${esc(o)}</b> ${linked(p.w[k], seen, p.lo)}</li>` : '')).join('');
-  return `<div class="fb ${ok ? 'ok' : got ? '' : 'no'}">${head}<div class="why">${main}</div>${p.sum ? `<h3>Working</h3>${ledger(p.sum)}` : ''}${rest ? `<h3>Why not the others</h3><ul class="others">${rest}</ul>` : ''}${note ? noteHTML(p.lo, pen(p.lo, 'Change it')) : ''}${lo ? `<button class="link" data-act="notes" data-lo="${p.lo}">${icon('book')}<span>Key rules: ${esc(lo.title)}</span></button>${note && !ownNote(p.lo) ? pen(p.lo, 'Add your own note') : ''}` : ''}</div>`;
+  return `<div class="fb ${ok ? 'ok' : got ? '' : 'no'}">${head}${p.sum ? ledger(p.sum) : ''}<div class="why">${main}</div>${rest ? `<${sub}>Why not the others</${sub}><ul class="others">${rest}</ul>` : ''}${note ? noteHTML(p.lo, pen(p.lo, 'Change it')) : ''}${lo ? `<button class="link" data-act="notes" data-lo="${p.lo}">${icon('book')}<span>Key rules: ${esc(lo.title)}</span></button>${note && !ownNote(p.lo) ? pen(p.lo, 'Add your own note') : ''}` : ''}</div>`;
 }
 
 /* ---- answering ---- */
@@ -101,15 +101,16 @@ export function answerTap(btn, item, ans, seed, changed) {
 const pen = (lo, text) => `<button class="link" data-act="jot" data-lo="${lo}">${icon('pen')}<span>${text}</span></button>`;
 const list = (head, body) => (body ? `<h3>${head}</h3>${body}` : '');
 export const caseHTML = c => `<div><dt>${esc(c.n)}</dt><dd class="f">${esc(c.f)}</dd><dd>${esc(c.r)}</dd></div>`;
+export const workHTML = w => `<p>${esc(w.q)}</p>${ledger(w.sum)}`;
 export const figureHTML = n => `<div><dt>${esc(n.k)}</dt><dd>${esc(n.v)}</dd></div>`;
 export function notesHTML(l) {
   const seen = new Set(), rules = l.points.map(x => `<li>${linked(x, seen, l.id)}</li>`).join('');
   // Words in the rules can be tapped. The rest of this topic's words are listed.
   const own = bank.words.filter((w, i) => w.lo === l.id && !seen.has(i));
-  return `<div class="note">${noteHTML(l.id, pen(l.id, 'Change it'))}<ul class="rules">${rules}</ul>${ownNote(l.id) ? '' : pen(l.id, 'Add your own note')}`
+  return `<div class="note"><p class="intro">${esc(l.intro)}</p>${noteHTML(l.id, pen(l.id, 'Change it'))}<ul class="rules">${rules}</ul>${ownNote(l.id) ? '' : pen(l.id, 'Add your own note')}`
     + (l.trap ? `<p class="trap"><b>Common mistake</b> ${esc(l.trap)}</p>` : '')
     + (l.since ? `<p class="keep"><b>Newer law</b> ${esc(l.since)}</p>` : '')
-    + (l.work ? `<h3>Worked example</h3><p>${esc(l.work.q)}</p>${ledger(l.work.sum)}` : '')
+    + (l.work ? `<h3>Worked example</h3>${workHTML(l.work)}` : '')
     + bank.sides.filter(x => !x.all && x.los.includes(l.id)).map(x => fold(`Side by side: ${esc(x.title[0].toLowerCase() + x.title.slice(1))}`, versus(x) + wordsFold(x))).join('')
     + list(seen.size ? 'Other words to know' : 'Words to know', own.length && `<dl class="defs">${own.map(w => `<div>${wordHTML(w)}</div>`).join('')}</dl>`)
     + list('Figures to know', l.numbers.length && `<dl class="figs">${l.numbers.map(figureHTML).join('')}</dl>`)

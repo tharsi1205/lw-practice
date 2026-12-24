@@ -8,7 +8,10 @@ import { $, esc, icon, say, hush } from './ui.js';
 let finder = null, forms = null;
 function prepare() {
   forms = new Map();
-  bank.words.forEach((w, i) => [w.t, ...(w.also || [])].forEach(f => forms.set(f.toLowerCase(), i)));
+  bank.words.forEach((w, i) => {
+    [w.t, ...(w.also || [])].forEach(f => forms.set(f.toLowerCase(), i));
+    w.not?.forEach(f => forms.set(f, -1)); // the same letters with another meaning, such as 'in charge'
+  });
   // Not when the word is part of a name, such as the Insolvency Act 1986 or the Crown Court.
   finder = forms.size ? new RegExp(`\\b(?:${[...forms.keys()].sort((a, b) => b.length - a.length).map(f => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b(?!\\)? (?:Act|Court)\\b)`, 'gi') : /(?!)/g;
 }
@@ -18,7 +21,7 @@ export function linked(text, seen, lo) {
   if (!finder) prepare();
   return esc(text).replace(finder, m => {
     const i = forms.get(m.toLowerCase());
-    if (seen.has(i) || bank.words[i].in?.every(p => !lo.startsWith(p))) return m;
+    if (i < 0 || seen.has(i) || bank.words[i].in?.every(p => !lo.startsWith(p))) return m;
     seen.add(i);
     // Not a <button>: that would make a box of its own and push the lines of text apart.
     return `<span class="term" role="button" tabindex="0" data-act="term" data-w="${i}" aria-expanded="false">${m}</span>`;
@@ -45,14 +48,14 @@ export function wordsIn({ los, cols = [], rows, note = '' }) {
   for (const [m] of [...rows.flat(), note].join('\n').matchAll(finder)) {
     const i = forms.get(m.toLowerCase()), w = bank.words[i];
     // Not the things being compared: the comparison itself says what they are.
-    if (!cols.some(c => forms.get(c.toLowerCase()) === i) && (!w.in || w.in.some(p => los.some(l => l.startsWith(p))))) found.add(i);
+    if (w && !cols.some(c => forms.get(c.toLowerCase()) === i) && (!w.in || w.in.some(p => los.some(l => l.startsWith(p))))) found.add(i);
   }
   return [...found].sort((a, b) => a - b).map(i => bank.words[i]);
 }
 
 /* ---- sums ---- */
 /** A sum, line by line. A line is [label, amount]; a total has a third value; a heading is a label by itself. */
-export const ledger = rows => `<table class="ledger"><tbody>${rows.map(([k, v, total]) => (v ? `<tr${total ? ' class="total"' : ''}><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>` : `<tr class="k"><th colspan="2" scope="rowgroup">${esc(k)}</th></tr>`)).join('')}</tbody></table>`;
+export const ledger = rows => `<table class="ledger" aria-label="Working"><tbody>${rows.map(([k, v, total]) => (v ? `<tr${total ? ' class="total"' : ''}><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>` : `<tr class="k"><th colspan="2" scope="rowgroup">${esc(k)}</th></tr>`)).join('')}</tbody></table>`;
 
 /* ---- comparisons ---- */
 const ALL = { 2: 'Both', 3: 'All three', 4: 'All four' };

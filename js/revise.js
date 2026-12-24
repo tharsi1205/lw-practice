@@ -3,7 +3,8 @@ import { AREAS, bank } from './bank.js';
 import { S, save } from './store.js';
 import * as M from './model.js';
 import { $, $$, esc, icon, tape, toast, plural, topbar } from './ui.js';
-import { figureHTML } from './question.js';
+import { figureHTML, workHTML } from './question.js';
+import { begin } from './player.js';
 import { versus, wordsFold, wordHTML, ownNote } from './parts.js';
 import { go, act, render, turn, here } from './router.js';
 
@@ -39,8 +40,22 @@ export function words() {
     },
   };
 }
-export const figures = () => page('Figures', 'Every time limit, majority and amount in the key rules.', byArea(l => (l.numbers.length ? `<div class="under">${topicLink(l)}<dl class="figs">${l.numbers.map(figureHTML).join('')}</dl></div>` : '')));
-export const traps = () => page('Common mistakes', 'Where marks are easily lost, topic by topic.', byArea(l => (l.trap ? `<div class="under">${topicLink(l)}<p>${esc(l.trap)}</p></div>` : '')));
+/** The figures: the ones that get swapped first, side by side, and then all of them. */
+export const figures = () => page('Figures', 'Every time limit, majority and amount in the key rules.',
+  `<div class="rows">${bank.sides.filter(x => x.all).map(x => sideRow(x, 'go')).join('')}<button class="row" data-act="cards"><span class="t">Test yourself</span><span class="s">Fifteen figures, as flashcards</span><span class="r">${icon('next')}</span></button></div>`
+  + byArea(l => (l.numbers.length ? `<div class="under">${topicLink(l)}<dl class="figs">${l.numbers.map(figureHTML).join('')}</dl></div>` : '')));
+act.figures = { cards: () => deal({ kind: 'n' }, 'Figures') };
+/** Every worked example in one place, and the questions that go with them. */
+export function sums() {
+  const n = Math.min(10, M.poolSize(S, { type: 'sum' }));
+  return page('Sums', 'The few sums in this subject, worked line by line. Most need only one or two steps.', `<button class="btn" data-act="try">Practise ${plural(n, 'question')} with a sum</button>` + byArea(l => (l.work ? `<div class="under">${topicLink(l)}${workHTML(l.work)}</div>` : '')));
+}
+act.sums = { try: () => { const o = { type: 'sum', n: 10 }; begin(M.choose(S, o), 'Sums', o); } };
+/** The student's weakest topics come first, and then every topic. */
+export function traps() {
+  const one = l => (l.trap ? `<div class="under">${topicLink(l)}<p>${esc(l.trap)}</p></div>` : ''), weak = M.weakest(S, 5).map(o => one(bank.lo.get(o.id))).join('');
+  return page('Common mistakes', 'Where marks are easily lost, topic by topic.', (weak ? `<section class="block"><h2>On your weakest topics</h2>${weak}</section>` : '') + byArea(one));
+}
 
 export const notes = () => page('Your notes', 'What you’ve written, topic by topic.', byArea(l => (ownNote(l.id) ? `<div class="under own">${topicLink(l)}<p>${esc(ownNote(l.id))}</p></div>` : ''))
   || '<p>Nothing here yet. Open any topic’s key rules and tap “Add your own note”. Putting a rule in your own words is one of the best ways to remember it.</p>');
@@ -72,8 +87,8 @@ export function cards() {
     tab: 'practise', title: 'Flashcards',
     top: topbar({ to: 'practise', label: 'Back', title: 'Flashcards' }),
     html: `<div class="pad"><header class="head"><h1>Flashcards</h1><p>Fifteen at a time. Cards you know come back later, at longer and longer gaps. The rest come round again until you know them.</p></header>
-${due ? `<button class="btn gap-b" data-act="deal">Review ${plural(Math.min(due, 15), 'card')} due</button>` : ''}
-<div class="rows">${kinds.map(({ k, name, sub, list }) => `<button class="row" data-act="deal" data-kind="${k}"><span class="t">${name}</span><span class="s">${sub}</span><span class="r">${known(list)}/${list.length}${icon('next')}</span></button>`).join('')}</div>
+<button class="btn" data-act="deal">${due ? `Review ${plural(Math.min(due, 15), 'card')} due` : 'Start 15 cards'}</button>${due ? '' : '<p class="small muted gap-s">Picked for you, first from topics you’ve practised.</p>'}
+<section class="block"><h2>By kind</h2><div class="rows">${kinds.map(({ k, name, sub, list }) => `<button class="row" data-act="deal" data-kind="${k}"><span class="t">${name}</span><span class="s">${sub}</span><span class="r">${known(list)}/${list.length}${icon('next')}</span></button>`).join('')}</div></section>
 <section class="block"><h2>By area</h2><div class="rows">${AREAS.map(a => `<button class="row" data-act="deal" data-area="${a.id}"><span class="t">${a.name}</span><span class="s">${count(M.cardPool({ area: a.id }))}</span><span class="r">${icon('next')}</span></button>`).join('')}</div></section></div>`,
   };
 }
@@ -84,13 +99,13 @@ export function deal(o, name) {
   deck = { ids, o, i: 0, up: false, known: 0, first: 0, total: ids.length, fresh: new Set(ids), name, from: again ? deck.from : here.name === 'point' ? `point-${o.lo}` : 'cards' };
   if (again) turn(); else go('deck');
 }
-act.cards = { deal: ({ dataset: { area, kind } }) => (area ? deal({ area }, bank.area.get(area).name) : kind ? deal({ kind }, KINDS[kind][0]) : deal({ due: true }, 'Cards due')) };
+act.cards = { deal: ({ dataset: { area, kind } }) => (area ? deal({ area }, bank.area.get(area).name) : kind ? deal({ kind }, KINDS[kind][0]) : M.cardsDue(S).length ? deal({ due: true }, 'Cards due') : deal({}, 'Flashcards')) };
 export { deckView as deck };
 
 const ASK = { w: 'What does it mean?', n: 'What’s the figure?', c: 'What did the court decide?' };
 /** The two sides of a card. A case asks from its story, because the exam never asks for a name. */
 function faces(c) {
-  if (c.kind === 'c') return { kind: 'Case', front: c.more, story: true, asked: c.front, back: c.back };
+  if (c.kind === 'c') return { kind: 'Case', front: c.more, story: true, asked: c.more, back: c.back, name: c.front };
   return { kind: c.kind === 'w' ? 'Word' : 'Figure', front: c.front, asked: c.front, back: c.back, big: c.kind === 'n' && c.back.length <= 28 };
 }
 function deckView() {
@@ -100,7 +115,7 @@ function deckView() {
   if (!c) return shell('<span class="mid" aria-hidden="true">Finished</span>', `<div class="card up fig"><h1 class="back">${k.first} of ${k.total}</h1><p class="more">known first time. ${k.first === k.total ? 'They’ll come back later to check they’ve stuck.' : 'You’ll see the others again tomorrow.'}</p></div>`, `<button class="btn soft" data-act="again">Another 15</button><button class="btn" data-act="back" data-to="${k.from}">Done</button>`);
   const f = faces(c), left = plural(k.ids.length - k.i, 'card');
   return shell(`${tape(k.known / k.total, '', k.was ?? 0)}<span class="count" aria-hidden="true">${k.ids.length - k.i} left</span>`,
-    `<h1 class="sr">${f.kind} card, ${left} left</h1>` + (k.up ? `<div class="card up ${f.big ? 'fig' : ''}" id="answer" tabindex="-1"><p class="asked">${esc(f.asked)}</p><p class="back">${esc(f.back)}</p></div>`
+    `<h1 class="sr">${f.kind} card, ${left} left</h1>` + (k.up ? `<div class="card up ${f.big ? 'fig' : ''}" id="answer" tabindex="-1"><p class="asked">${esc(f.asked)}</p><p class="back">${esc(f.back)}</p>${f.name ? `<p class="more small">${esc(f.name)}</p>` : ''}</div>`
       : `<button class="card" data-act="show"><span class="kind">${f.kind}${c.on ? `, on ${esc(c.on[0].toLowerCase() + c.on.slice(1))}` : ''}</span><span class="front ${f.story ? 'story' : ''}">${esc(f.front)}</span><span class="turn">${ASK[c.kind]}</span></button>`),
     k.up ? '<button class="btn soft even" data-act="grade" data-v="0">Not yet</button><button class="btn even" data-act="grade" data-v="1">Knew it</button>' : '<button class="btn" data-act="show">Show the answer</button>');
 }

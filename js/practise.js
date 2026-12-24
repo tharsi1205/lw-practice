@@ -30,7 +30,7 @@ export function practise() {
       const items = inPractice(bank.area.get(a.id).items), done = items.filter(x => S.q[x.id]?.n).length, sec = M.secure(S, a.id);
       return `<button class="row lead" data-act="go" data-to="area-${a.id}"><span class="l">${a.id}</span><span class="t">${a.name}</span><span class="s">${done ? `${pct(sec)}, ${done} of ${items.length} seen` : `${items.length} questions`}</span>${tape(sec)}<span class="r">${icon('next')}</span></button>`;
     }).join('')}</div></section>
-<section class="block"><h2>Look it up</h2><div class="rows">${bank.words.length ? look('words', 'Law dictionary', `${bank.words.length} words in plain English`) : ''}${bank.sides.length ? look('sides', 'Side by side', 'Things that are easy to mix up') : ''}${look('figures', 'Figures', 'Time limits, majorities and amounts')}${look('traps', 'Common mistakes', 'One for every topic')}${look('notes', 'Your notes', mine ? `On ${plural(mine, 'topic')}` : 'Add them from any topic’s key rules')}</div></section></div></div>`,
+<section class="block"><h2>Look it up</h2><div class="rows">${bank.words.length ? look('words', 'Law dictionary', `${bank.words.length} words in plain English`) : ''}${bank.sides.length ? look('sides', 'Side by side', 'Things that are easy to mix up') : ''}${look('figures', 'Figures', 'Time limits, majorities and amounts')}${look('sums', 'Sums', 'Worked line by line')}${look('traps', 'Common mistakes', 'One for every topic')}${look('notes', 'Your notes', mine ? `On ${plural(mine, 'topic')}` : 'Add them from any topic’s key rules')}</div></section></div></div>`,
     mount: () => {
       const f = $('#find');
       f.addEventListener('input', () => { term = f.value.trim(); $('#found').innerHTML = found(); $('#browse').hidden = !!term; $('.clear').hidden = !term; count(); });
@@ -43,36 +43,52 @@ function clear() { term = ''; const f = $('#find'); f.value = ''; f.dispatchEven
 let counting = 0;
 /** Read out how many results there are once the typing stops. */
 function count() { clearTimeout(counting); counting = setTimeout(() => { const n = $$('#found .row').length; if (term.length > 1) say(n ? plural(n, 'result') : 'Nothing found'); }, 700); }
+/** What people say, and what the law calls it. */
+const LAW = { refund: 'recover', sack: 'dismissal', sacked: 'dismissal', sacking: 'dismissal', fired: 'dismissal', firing: 'dismissal', 'laid off': 'redundancy', 'lay off': 'redundancy', layoff: 'redundancy', boss: 'employer', ceo: 'managing director', lawyer: 'solicitor', jail: 'prison', steal: 'theft', stealing: 'theft', illegal: 'unlawful', verbal: 'oral', spoken: 'oral', 'by law': 'bye law', bylaw: 'bye law', 'insider trading': 'insider dealing', 'close down': 'winding up', 'closing down': 'winding up', 'shut down': 'winding up' };
+const SMALL = new Set('a an and are be by can do does for get how i if in is it long many much my of on or the to what when where which who with without'.split(' '));
+const plain = s => s.toLowerCase().replace(/'/g, '’').replace(/[\s-]/g, ' '); // the same length as what goes in
+let texts = '';
+/** The longest start of a word, five letters or more, that anything here begins with. So "suspicious" finds "suspicion". */
+function stem(w) {
+  texts ||= ' ' + plain([...bank.words.flatMap(x => [x.t, ...(x.also || []), x.d]), ...bank.los.flatMap(l => [l.title, ...l.points, ...l.cases.flatMap(c => [c.n, c.f, c.r])])].join(' ')).replace(/[^\p{L}\p{N}%£ ]+/gu, ' ');
+  for (let n = w.length; n >= Math.min(w.length, 5); n--) if (texts.includes(' ' + w.slice(0, n))) return w.slice(0, n);
+  return '';
+}
 function found() {
   if (term.length < 2) return term ? '<p class="muted gap-t">Keep typing…</p>' : '';
-  return results(true) || results(false) || `<p class="muted gap-t">Nothing matches “${esc(term)}”. Try one word, such as “offer” or “dividend”.</p>`;
+  const q = plain(term).replace(/ +/g, ' '), direct = results([q], true) || results([q], false), line = s => `<p class="muted gap-t">${s}</p>`;
+  if (direct) return direct;
+  if (LAW[q]) return line(`The law’s word is “${LAW[q]}”.`) + results([LAW[q]], true);
+  // Not in those words: look for each of them by itself.
+  const near = [...new Set(q.split(' ').filter(w => w.length > 1 && !SMALL.has(w)).map(w => LAW[w] || stem(w)).filter(Boolean))], some = near.length ? results(near, true) : '';
+  return some ? line(`Nothing says exactly “${esc(term)}”. These come closest.`) + some : line(`Nothing matches “${esc(term)}”. Try ${q.includes(' ') ? 'one word' : 'another word'}, such as “offer” or “dividend”.`);
 }
-/** front: only match the start of a word, so that "VAT" doesn't find "novation". */
-function results(front) {
-  const q = term.toLowerCase().replace(/'/g, '’').replace(/\s+/g, ' '), low = s => s.toLowerCase().replace(/\u00a0/g, ' ');
+/** Everything that has all of these words. front: only match the start of a word, so that "VAT" doesn't find "novation". */
+function results(want, front) {
   // "For example" is all over the place, and it isn't what somebody typing "exam" is after.
-  const at = s => { s = low(s); for (let i = s.indexOf(q); i >= 0; i = s.indexOf(q, i + 1)) if ((!front || !/[\p{L}\p{N}]/u.test(s[i - 1] || ' ')) && !(s.startsWith('example', i) && q.length < 7)) return i; return -1; };
-  const hit = s => at(s) >= 0, starts = s => at(s) === 0;
-  const mk = s => { const i = at(s); return i < 0 ? esc(s) : esc(s.slice(0, i)) + `<mark>${esc(s.slice(i, i + q.length))}</mark>` + esc(s.slice(i + q.length)); };
+  const at = (s, q) => { s = plain(s); for (let i = s.indexOf(q); i >= 0; i = s.indexOf(q, i + 1)) if ((!front || !/[\p{L}\p{N}]/u.test(s[i - 1] || ' ')) && !(s.startsWith('example', i) && q.length < 7)) return i; return -1; };
+  const hit = s => want.every(q => at(s, q) >= 0), starts = s => at(s, want[0]) === 0 && hit(s), some = s => want.some(q => at(s, q) >= 0);
+  const mk = s => { let out = '', from = 0; for (const [i, n] of want.map(q => [at(s, q), q.length]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0])) if (i >= from) { out += esc(s.slice(from, i)) + `<mark>${esc(s.slice(i, i + n))}</mark>`; from = i + n; } return out + esc(s.slice(from)); };
   const rank = (list, ...tests) => list.map(x => [tests.findIndex(t => t(x)), x]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]).slice(0, 12).map(x => x[1]);
-  const words = rank(bank.words, w => starts(w.t), w => [w.t, ...(w.also || [])].some(hit), w => hit(w.d));
-  const los = rank(bank.los, l => hit(l.title), l => l.points.some(hit), l => l.numbers.some(n => hit(n.k) || hit(n.v)));
-  const cases = rank(bank.los.flatMap(l => l.cases.map((c, i) => ({ c, at: `${l.id}/${i}` }))), x => hit(x.c.n), x => hit(x.c.r) || hit(x.c.f));
+  const words = rank(bank.words, w => starts(w.t), w => [w.t, ...(w.also || [])].some(hit), w => hit(w.d), w => hit(`${w.t} ${w.d}`));
+  const figs = l => l.numbers.map(n => `${n.k}: ${n.v}`), los = rank(bank.los, l => hit(l.title), l => l.points.some(hit), l => figs(l).some(hit), l => hit([l.title, ...l.points, ...figs(l)].join(' ')));
+  const cases = rank(bank.los.flatMap(l => l.cases.map((c, i) => ({ c, at: `${l.id}/${i}` }))), x => hit(x.c.n), x => hit(x.c.r) || hit(x.c.f), x => hit(`${x.c.f} ${x.c.r}`));
   const sides = rank(bank.sides, x => hit(x.title), x => (x.cols || []).some(hit));
   const part = (name, rows) => (rows.length ? `<section class="block"><h2>${name}</h2><div class="rows">${rows.join('')}</div></section>` : '');
   const row = (what, t, s) => `<button class="row" ${what}><span class="t">${t}</span><span class="s">${s}</span><span class="r">${icon('next')}</span></button>`;
   return part('In this app', PAGES.filter(([, t, , more]) => hit(t) || hit(more)).map(([to, t, s]) => row(`data-act="go" data-to="${to}"`, mk(t), s)))
     + part('Words', words.map(w => row(`data-act="word" data-w="${bank.words.indexOf(w)}"`, mk(w.t), mk(w.d))))
-    + part('Topics', los.map(l => { const pt = hit(l.title) ? '' : l.points.find(hit) || l.numbers.map(n => `${n.k}: ${n.v}`).find(hit) || ''; return row(`data-act="go" data-to="point-${l.id}"`, mk(l.title), pt ? mk(pt) : esc(bank.area.get(l.id[0]).name)); }))
+    + part('Topics', los.map(l => { const pt = hit(l.title) ? '' : l.points.find(hit) || figs(l).find(hit) || [...l.points, ...figs(l)].find(some) || ''; return row(`data-act="go" data-to="point-${l.id}"`, mk(l.title), pt ? mk(pt) : esc(bank.area.get(l.id[0]).name)); }))
     + part('Your notes', bank.los.filter(l => hit(ownNote(l.id))).map(l => row(`data-act="go" data-to="point-${l.id}"`, esc(l.title), mk(ownNote(l.id)))))
     + part('Side by side', sides.map(x => row(`data-act="go" data-to="side-${x.id}"`, mk(x.title), esc(x.intro))))
-    + part('Cases', cases.map(({ c, at }) => row(`data-act="case" data-c="${at}"`, mk(c.n), mk(c.r))));
+    + part('Cases', cases.map(({ c, at }) => row(`data-act="case" data-c="${at}"`, mk(c.n), mk(hit(c.n) || hit(c.r) ? c.r : c.f))));
 }
 /** The app's own pages: where, name, what is there, and other words that should find it. */
 const PAGES = [
   ['exam', 'How the exam works', 'Timing, kinds of question and what to bring', 'exam, pass mark, section A, section B, calculator, ID, results'],
   ['mocks', 'Mocks', 'Four full papers and a short test', 'mock exam, practice paper, test, timed'],
   ['figures', 'Figures', 'Time limits, majorities and amounts', 'numbers, deadlines, days, percentages'],
+  ['sums', 'Sums', 'Worked line by line', 'calculate, calculation, worked example, working, maths'],
   ['traps', 'Common mistakes', 'One for every topic', 'traps'],
   ['cards', 'Flashcards', 'Words, figures and cases', 'cards'],
   ['settings', 'Settings', 'Exam date, daily goal, text size and colours', 'dark mode, exam date, goal, text size, reset'],

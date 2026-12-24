@@ -5,7 +5,8 @@ import * as M from './model.js';
 import { $$, esc, icon, sign, sheet, closeSheet, plural, topbar, about, date, longDay, isIOS, installed } from './ui.js';
 import { sessionSize, dailyPlan, starters } from './player.js';
 import { goalBlock, weakRow } from './parts.js';
-import { examRow, lastLook } from './exam.js';
+import { examRow, lastLook, realScreens } from './exam.js';
+import { deal } from './revise.js';
 import { showHow } from './progress.js';
 import { act, render, here } from './router.js';
 
@@ -15,7 +16,7 @@ const card = (where, mark, title, sub) => `<button class="resume" ${to(where)}>$
 
 export function today() {
   if (!S.set.setup) return { redirect: 'welcome' };
-  const left = M.daysTo(S.set.exam), sec = M.secure(S), was = S.seen ?? 0, done = M.answered(S);
+  const left = M.daysTo(S.set.exam), near = left != null && left >= 0 && left <= 3, sec = M.secure(S), was = S.seen ?? 0, done = M.answered(S);
   S.seen = sec;
   const count = left == null ? `<button class="unit" ${to('settings')}>Set your exam date</button>`
     : left > 0 ? `<span class="num">${left}</span><span class="unit">${left === 1 ? 'day' : 'days'} to go</span>`
@@ -28,9 +29,9 @@ export function today() {
 ${storageBroken() ? '<p class="warn gap-t"><b>Results aren’t being saved.</b> This phone is blocking storage. Turn off Private Browsing, or free up some space.</p>' : ''}
 ${isIOS && !installed() ? card('install', 'plus', 'Add it to your Home Screen first', 'Results saved here don’t move across later.') : ''}
 ${S.mock ? card(`mock-${S.mock.k}`, 'mocks', `${S.mock.k === 'short' ? 'Short test' : `Mock ${S.mock.k}`} in progress`, 'The clock is stopped.') : mockDue()}
-${left != null && left >= 0 && left <= 3 ? before(left) : ''}
+${near ? before(left) : ''}
 ${left === 0 ? '' : goalBlock(0, ahead())}
-${left === 0 ? '' : spare()}
+${near || !done ? '' : spare()}
 ${weakBlock(done)}
 ${waiting(done)}
 </div>`,
@@ -56,9 +57,11 @@ function main(left, done) {
   const from = f.length === 1 ? `, mostly on ${bank.area.get(f[0]).name}` : f.length ? `, mostly on your ${f.length} areas` : '';
   return `${btn('data-act="start"', togo <= 0 ? 'Do another session' : day ? `Do ${n} more${n >= togo ? ' to reach your goal' : ''}` : 'Start your daily session')}<p class="mix"><b>${plural(n, 'question')}, ${about(p.minutes)}</b> <button data-act="tune">Change</button><br>${parts.length > 1 ? parts.join(', ') : p.count.fresh ? 'All new' : 'All seen before'}${p.count.fresh ? from : ''}</p>`;
 }
+/** The next mock, on its day and on the two days before, because it takes two free hours. */
 function mockDue() {
-  const m = M.mockDates(S)[0];
-  return m?.due ? card(`mock-${m.k}`, 'mocks', `Time for Mock ${m.k}`, '100 marks, and two hours in one go.') : '';
+  const m = M.mockDates(S)[0], away = m && Math.round((m.t - M.midnight()) / M.DAY);
+  return !m || away > 2 ? '' : m.due ? card(`mock-${m.k}`, 'mocks', `Time for Mock ${m.k}`, '100 marks, and two hours in one go.')
+    : card(`mock-${m.k}`, 'mocks', `Mock ${m.k} is best sat ${away === 1 ? 'tomorrow' : `on ${longDay(m.t)}`}`, 'Keep two hours free for it.');
 }
 const before = left => `<section class="block"><h2>${left ? 'Before the exam' : 'A last look'}</h2><p class="muted">What’s easiest to forget, and easiest to put back.</p><div class="rows gap-t">${examRow()}${lastLook()}</div></section>`;
 function weakBlock(done) {
@@ -69,20 +72,32 @@ function weakBlock(done) {
 }
 function waiting(done) {
   const wrong = M.mistakes(S).length, fl = M.flagged(S).length, cards = M.cardsDue(S).length, save = done >= 100 && Date.now() - S.backup > 7 * M.DAY;
+  const last = S.mocks.length - 1, sat = S.mocks[last], full = S.mocks.filter(m => m.k !== 'short').length;
   const rows = [
+    sat && sat.k !== 'short' && M.midnight(sat.t, 3) > Date.now() && row(to(`result-${last}`), `Go over Mock ${sat.k}`, 'While you still remember why you chose each answer', ''),
     save && row(to('backup'), 'Save a backup', S.backup ? 'Your last one is over a week old' : `Your ${plural(done, 'answer')} are only on this phone`, ''),
     wrong && row('data-act="mistakes"', 'Mistakes to clear', 'They also come back a few at a time', wrong),
     cards && row(to('cards'), 'Flashcards due', 'Words, figures and cases', cards),
     fl && row('data-act="flags"', 'Flagged', 'Questions you flagged', fl),
+    full === 1 && row('data-act="screens"', 'See the real exam screens', 'ACCA’s specimen exam, on a computer', ''),
   ].filter(Boolean);
   return rows.length ? `<section class="block"><h2>Also waiting</h2><div class="rows">${rows.join('')}</div></section>` : '';
 }
-/** Once the day's goal is reached: something lighter than more questions. */
+/** Short jobs: for a spare five minutes, and once the day's goal is reached. */
 function spare() {
-  if (S.cur || (S.days[M.dayKey()]?.n || 0) < S.set.goal) return '';
-  const v = M.outcomes(S), next = [...new Set(dailyPlan().ids.flatMap(id => bank.byId.get(id).los))].filter(l => !v.get(l).n).slice(0, 2);
-  const rows = next.map(l => row(to(`point-${l}`), esc(bank.lo.get(l).title), 'Coming up next. Read its key rules', '')).join('') + row(to('cards'), 'Fifteen flashcards', 'About four minutes', '');
-  return `<section class="block"><h2>Time left today?</h2><p class="muted">You’ve done enough questions for today. These are lighter.</p><div class="rows gap-t">${rows}</div></section>`;
+  if (S.cur) return '';
+  const v = M.outcomes(S), met = (S.days[M.dayKey()]?.n || 0) >= S.set.goal, x = mixedUp(v);
+  const next = [...new Set(dailyPlan().ids.flatMap(id => bank.byId.get(id).los))].filter(l => !v.get(l).n).slice(0, met && !x ? 2 : 1);
+  const rows = (met ? row('data-act="fifteen"', 'Fifteen flashcards', 'About four minutes', '') : row('data-act="figs"', 'Fifteen figures', 'Time limits, majorities and amounts, as flashcards', ''))
+    + next.map(l => row(to(`point-${l}`), esc(bank.lo.get(l).title), 'Coming up next. Read its key rules', '')).join('')
+    + (x ? row(to(`side-${x.id}`), esc(x.title), 'Easy to mix up. See them side by side', '') : '');
+  return `<section class="block"><h2>${met ? 'More time today?' : 'Only five minutes?'}</h2><p class="muted">${met ? 'You’ve reached your goal. Do another session if you feel fresh, or something lighter.' : 'Something short that fits in a break.'}</p><div class="rows gap-t">${rows}</div></section>`;
+}
+/** A comparison that touches what went wrong in the last two days, or else what has been started. A different one each day. */
+function mixedUp(v) {
+  const missed = new Set(S.ev.filter(e => !e[3] && e[0] > Date.now() - 2 * M.DAY).map(e => bank.byId.get(e[1])?.parts[e[2]]?.lo));
+  const on = f => bank.sides.filter(x => !x.all && x.los.some(f)), day = x => M.hash(M.dayKey() + x.id);
+  return [on(l => missed.has(l)), on(l => v.get(l).n)].find(list => list.length)?.sort((a, b) => day(a) - day(b))[0];
 }
 /** One line on whether the daily goal gets through everything before the exam. */
 function ahead() {
@@ -90,11 +105,12 @@ function ahead() {
   if (!o) return '';
   const text = !o.unseen ? 'You’ve now seen every practice question. Reviews and mocks will do the rest.'
     : o.ready ? `At ${S.set.goal} a day you’ll have seen every practice question by about ${date(o.ready)}.`
+      : o.reach >= o.total * .95 ? `At ${S.set.goal} a day you’ll have seen nearly every practice question before your exam.`
       : `At ${S.set.goal} a day you’ll see about ${o.reach} of the ${o.total} practice questions before your exam.${o.better ? ` ${o.better} a day would cover them all.` : ''}`;
-  return `<p class="small muted gap-t">${text}${o.better && !o.ready ? ` <button class="inline" ${to('settings')}>Change goal</button>` : ''}</p>`;
+  return `<p class="small muted gap-t">${text}${o.better && !o.ready && o.reach < o.total * .95 ? ` <button class="inline" ${to('settings')}>Change goal</button>` : ''}</p>`;
 }
 
-act.today = { ...starters, how: showHow, tune };
+act.today = { ...starters, how: showHow, tune, fifteen: () => deal({}, 'Flashcards'), figs: () => deal({ kind: 'n' }, 'Figures'), screens: () => sheet('The real exam screens', realScreens()) };
 
 /** What to study now, as chips. None chosen means the whole syllabus. */
 export const focusChips = () => `<div class="chips"><button class="chip" data-focus="" aria-pressed="${!S.set.focus.length}">Whole syllabus</button>${AREAS.map(a => `<button class="chip" data-focus="${a.id}" aria-pressed="${S.set.focus.includes(a.id)}">${a.name}</button>`).join('')}</div>`;

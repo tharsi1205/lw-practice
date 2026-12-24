@@ -10,17 +10,18 @@ import { play, done, look, query } from './player.js';
 import { mocks, mock, sit, result, review } from './mock.js';
 import { today } from './today.js';
 import { practise, area, point } from './practise.js';
-import { words, sides, side, figures, traps, notes, cards, deck } from './revise.js';
-import { exam } from './exam.js';
+import { words, sides, side, figures, sums, traps, notes, cards, deck } from './revise.js';
+import { exam, sendLink } from './exam.js';
 import { progress } from './progress.js';
 import { settings, backup, install, welcome } from './settings.js';
 
-Object.assign(views, { today, practise, area, point, words, sides, side, figures, traps, notes, cards, deck, progress, settings, backup, install, welcome, play, done, look, mocks, mock, sit, result, review, exam });
+Object.assign(views, { today, practise, area, point, words, sides, side, figures, sums, traps, notes, cards, deck, progress, settings, backup, install, welcome, play, done, look, mocks, mock, sit, result, review, exam });
 Object.assign(act.all, {
   notes: b => showNotes(b.dataset.lo),
-  jot: b => jot(b.dataset.lo, () => render({ keep: true })),
+  jot: b => jot(b.dataset.lo, () => { render({ keep: true }); $(`#main [data-act=jot][data-lo="${b.dataset.lo}"]`)?.focus({ preventScroll: true }); }),
   facts: b => showFacts(bank.byId.get(b.dataset.id)),
   term: toggleTerm,
+  send: sendLink,
   query: b => query(b.dataset.id),
   flag: b => { const on = toggleFlag(S, b.dataset.id); save(); setFlag(b, on); toast(on ? 'Flagged. Find it under Practise.' : 'Flag removed.'); },
 });
