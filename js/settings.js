@@ -2,7 +2,7 @@
 import { bank } from './bank.js';
 import { S, save, flush, look as applyLook, exportText, readBackup, restore, wipe, copies, storageBroken, protect } from './store.js';
 import * as M from './model.js';
-import { $, $$, esc, icon, sign, sheet, closeSheet, ask, toast, when, plural, topbar, isIOS, installed, about, date, longDay } from './ui.js';
+import { $, $$, esc, icon, sign, emo, sheet, closeSheet, ask, toast, when, plural, topbar, isIOS, installed, about, date, longDay } from './ui.js';
 import { focusChips, tapFocus, tune } from './today.js';
 import { showHow } from './progress.js';
 import { go, act, render } from './router.js';
@@ -20,21 +20,21 @@ export function settings() {
   return {
     tab: 'today', title: 'Settings',
     top: topbar({ to: 'today', label: 'Back', title: 'Settings' }),
-    html: `<div class="pad"><header class="head"><h1>Settings</h1></header>
-<div class="field"><label for="exam">Exam date</label>${dateBox('exam', S.set.exam)}</div>
+    html: `<div class="pad"><header class="head"><h1>Settings${emo('⚙️')}</h1></header>
+<div class="panel"><div class="field"><label for="exam">Exam date</label>${dateBox('exam', S.set.exam)}</div>
 ${choice('Daily goal, in questions', 'goal', goals)}
 ${choice('Appearance', 'theme', [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']])}
-${choice('Text size', 'size', [[.92, 'Small'], [1, 'Normal'], [1.12, 'Large'], [1.25, 'Larger']])}
+${choice('Text size', 'size', [[.92, 'Small'], [1, 'Normal'], [1.12, 'Large'], [1.25, 'Larger']])}</div>
 <section class="block"><h2>Your studies</h2><div class="rows">${row('data-act="tune"', 'Daily session', `${S.set.size20 || 20} questions at a time. ${studying}.`)}${row('data-act="how"', 'How your progress is worked out', 'Weak, strong, secure and the estimated mark')}</div></section>
 <section class="block"><h2>Your results</h2><div class="rows">${row('data-act="go" data-to="backup"', 'Back up and restore', S.backup ? `Last backup ${when(S.backup)}` : 'Never backed up')}${S.reports.length ? row('data-act="reports"', 'Problems you’ve noted', 'Copy them to pass on', S.reports.length) : ''}${installed() ? '' : row('data-act="go" data-to="install"', 'Add to Home Screen', 'Use it full screen and offline')}<button class="row" data-act="reset"><span class="t danger">Erase all results</span><span class="s">Start again from nothing</span><span class="r">${icon('next')}</span></button></div></section>
-<section class="block"><h2>About</h2><p>Practice for ACCA Corporate and Business Law (LW, English variant), written to the September 2026 to June 2027 syllabus. It uses the law as it stood on 31 August 2025, which is what ACCA examines in that period. Newer changes, such as the 2026 and 2027 employment reforms, are left out on purpose.</p><p class="gap-s">The questions are original and unofficial. This app isn’t connected with ACCA. It’s for exam study, not legal advice.</p><p class="small muted gap-s">${bank.items.filter(x => !x.text).length} questions and ${bank.items.filter(x => x.text).length} scenarios. Question set ${esc(bank.version)}.</p></section></div>`,
+<section class="block"><h2>About</h2><div class="panel"><p>Practice for ACCA Corporate and Business Law (LW, English variant), written to the September 2026 to June 2027 syllabus. It uses the law as it stood on 31 August 2025, which is what ACCA examines in that period. Newer changes, such as the 2026 and 2027 employment reforms, are left out on purpose.</p><p class="gap-s">The questions are original and unofficial. This app isn’t connected with ACCA. It’s for exam study, not legal advice.</p><p class="small muted gap-s">${bank.items.filter(x => !x.text).length} questions and ${bank.items.filter(x => x.text).length} scenarios. Question set ${esc(bank.version)}.</p></div></section></div>`,
     mount: () => { $('#exam').addEventListener('change', e => { S.set.exam = e.target.value; save(); toast(e.target.value ? 'Exam date saved.' : 'Exam date cleared.'); }); },
   };
 }
 act.settings = {
   tune, how: showHow,
   set: b => { const { k, v } = b.dataset; S.set[k] = k === 'theme' ? v : +v; save(); if (k !== 'goal') applyLook(); render({ keep: true }); },
-  reset: async () => { if (await ask({ title: 'Erase all results?', text: 'This deletes every answer, mock score, flashcard record and note you’ve written, and your exam date and daily goal. You can’t undo it unless you have a backup.', yes: 'Erase everything', danger: true })) { wipe(); await flush(); go('welcome', true); } },
+  reset: async () => { if (await ask({ title: 'Erase all results?', text: 'This deletes every answer, mock score, flashcard record and note you’ve written, and your exam date and daily goal. One last copy stays under “Back up and restore”, in case you change your mind.', yes: 'Erase everything', danger: true })) { wipe(); await flush(); go('welcome', true); } },
   reports: () => {
     const text = S.reports.map(r => `${r.id}: ${r.note || '(no note)'}`).join('\n');
     const d = sheet('Problems you’ve noted', `<p class="muted gap-b">Copy these and paste them into the chat where this app was made.</p><textarea readonly id="rep" aria-label="Problems you’ve noted">${esc(text)}</textarea>`, { foot: '<button class="btn soft" data-x="clear">Clear list</button><button class="btn" data-x="copy">Copy</button>' });
@@ -63,7 +63,7 @@ ${ready ? `<button class="btn" data-act="save">Save a backup</button><p class="s
       if (!keep) return;
       keep.textContent = storageBroken() ? 'Storage is blocked, so results aren’t being saved.' : !installed() && isIOS ? 'Safari can clear your results if you don’t open the app for seven days. Add it to your Home Screen, and save a backup.' : ok ? 'Protected. The phone won’t clear your results to free up space.' : 'Working, but the phone may clear your results if it runs very low on space. Save a backup to be safe.';
       earlier = days;
-      if (days.length) $('#earlier').innerHTML = `<section class="block"><h2>Earlier copies</h2><p class="muted gap-b">The app keeps a copy from each of the last seven days you used it, as it was when you opened it.</p><div class="rows">${days.map((c, i) => row(`data-act="earlier" data-i="${i}"`, longDay(c.t), `${plural(c.n, 'answer')}, saved at ${new Date(c.t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`)).join('')}</div></section>`;
+      if (days.length) $('#earlier').innerHTML = `<section class="block"><h2>Earlier copies</h2><p class="muted gap-b">The app keeps a copy from each of the last seven days you used it, as it was when you opened it. It also keeps what a restore or an erase replaced.</p><div class="rows">${days.map((c, i) => row(`data-act="earlier" data-i="${i}"`, longDay(c.t), `${plural(M.answered(c.state() || { days: {} }), 'question')} answered, saved at ${new Date(c.t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`)).join('')}</div></section>`;
     },
   };
 }
@@ -71,11 +71,12 @@ let earlier = [];
 async function fromFile(f) {
   const b = readBackup(await f.text());
   if (b.problem === 'newer') return ask({ title: 'This backup needs a newer app', text: 'It was saved by a later version of LW Practice. Close the app, open it again with a connection so it can update, then try once more.', yes: 'OK', no: '' });
+  if (b.problem && /^lw-practice-backup/.test(f.name)) return ask({ title: 'This backup cannot be read', text: 'Part of it is missing. It may not have finished downloading. Open it once in the Files app, then try again, or choose an older backup.', yes: 'OK', no: '' });
   if (b.problem) return ask({ title: 'That file isn’t a backup', text: 'Choose a file whose name starts with “lw-practice-backup”.', yes: 'OK', no: '' });
   putBack(b.state, b.saved ? `, saved ${new Date(b.saved).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : '');
 }
 async function putBack(state, from) {
-  const here = M.answered(S), text = `That copy has ${plural(M.answered(state), 'question')} answered${from}. ${here ? `This phone has ${here.toLocaleString('en-GB')}. They’ll be replaced, and so will your notes.` : ''}`;
+  const here = M.answered(S), text = `That copy has ${plural(M.answered(state), 'question')} answered${from}. ${here ? `This phone has ${here.toLocaleString('en-GB')}. They’ll be replaced, and so will your notes. The app keeps a copy of them, so you can undo this.` : ''}`;
   if (!await ask({ title: here ? 'Replace your results?' : 'Restore these results?', text, yes: 'Restore', danger: !!here })) return;
   restore(state); M.refit(S); S.set.setup = true; save(); await flush();
   toast('Results restored.'); go('today');
@@ -96,7 +97,7 @@ act.backup = {
     sharing = false;
   },
   'pick-file': () => $('#file').click(),
-  earlier: b => { const c = earlier[+b.dataset.i], state = c?.state(); if (state) putBack(state, ` on ${date(c.t)}`); else toast('That copy can’t be read.'); },
+  earlier: b => { const c = earlier[+b.dataset.i], state = c?.state(); if (state) putBack(state, `, kept on ${date(c.t)}`); else toast('That copy can’t be read.'); },
 };
 function download(file, name, done) { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); done(); }
 

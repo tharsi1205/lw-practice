@@ -2,7 +2,7 @@
 import { bank } from './bank.js';
 import { S, save, flush, storageBroken } from './store.js';
 import * as M from './model.js';
-import { $, esc, icon, tape, toast, ask, sheet, closeSheet, sign, plural, when, topbar, glideBy, say } from './ui.js';
+import { $, esc, icon, tape, toast, ask, sheet, closeSheet, sign, plural, when, topbar, glideBy, say, hush } from './ui.js';
 import { itemHTML, answerTap, showFacts, marksText } from './question.js';
 import { goalBlock, stateTag, flagButton, setFlag } from './parts.js';
 import { go, act, render, turn, here } from './router.js';
@@ -12,7 +12,8 @@ export async function begin(ids, title, again = null) {
   ids = ids.filter(id => bank.byId.has(id));
   if (!ids.length) return toast('No questions match that yet.');
   if (S.cur?.res.length) {
-    if (!await ask({ title: 'Start a new session?', text: `You’re part-way through “${S.cur.title}”. The answers you’ve given are already saved.`, yes: 'Start new', no: 'Keep the old one' })) return go('play', here.name === 'done');
+    const from = location.hash;
+    if (!await ask({ title: 'Start a new session?', text: `You’re part-way through “${S.cur.title}”. The answers you’ve given are already saved.`, yes: 'Start new', no: 'Keep the old one' })) return location.hash === from ? go('play', here.name === 'done') : undefined;
     finish(false);
   }
   S.cur = { title, again, ids, i: 0, seed: Date.now().toString(36), started: Date.now(), before: labels(ids), sec: M.secure(S), res: [], ans: [], shown: false, t: 0 };
@@ -60,25 +61,31 @@ export function play() {
   if (!S.cur) return { redirect: S.sessions.length ? 'done' : 'today' };
   const x = item(), scene = M.isScenario(x), at = `${c.i + 1} of ${c.ids.length}`;
   const last = c.res.slice(0, c.i).findLastIndex(Boolean); // the question before this one
-  const topics = x.los.map(l => bank.lo.get(l)), first = !c.shown && x.los.length === 1 && !M.outcomes(S).get(x.los[0]).n;
+  const topics = x.los.map(l => bank.lo.get(l)), o = !c.shown && x.los.length === 1 && M.outcomes(S).get(x.los[0]);
+  // Before the first question on a new topic, and before the first in this session on a weak one, offer the rules. More questions don't teach a rule that isn't known.
+  const rules = !o ? '' : !o.n ? '<b>New topic.</b> Read its key rules' : M.label(o) === 'weak' && c.ids.findIndex(id => bank.byId.get(id)?.los.includes(o.id)) === c.i ? '<b>You find this topic hard.</b> Read its key rules first' : '';
   clockStart = Date.now();
   return {
     full: true, title: `Question ${at}`, cls: c.shown ? 'marked' : '',
-    top: `<div class="qtop pad"><div class="in"><button class="iconbtn" data-act="leave" aria-label="Leave session">${icon('close')}</button>${tape((c.i + (c.shown ? 1 : 0)) / c.ids.length, '', c.i / c.ids.length)}<span class="count" aria-hidden="true">${at}</span>${scene ? `<button class="iconbtn" data-act="facts" aria-label="Show the facts">${icon('facts')}</button>` : ''}${flagButton(S.q[x.id]?.f)}</div></div>`,
+    top: `<div class="qtop pad"><div class="in"><button class="iconbtn" data-act="leave" aria-label="Leave session">${icon('close')}</button>${run(c)}<span class="count" aria-hidden="true">${at}</span>${scene ? `<button class="iconbtn" data-act="facts" aria-label="Show the facts">${icon('facts')}</button>` : ''}${flagButton(S.q[x.id]?.f)}</div></div>`,
     html: `<article class="q pad"><h1 class="sr">Question ${at}</h1>
 <p class="meta"><span>${scene ? 'Scenario, ' : ''}${marksText(x.m)}</span>${c.shown ? `<span>${topics.map(l => esc(l.title)).join(', ')}</span>` : ''}</p>
-${first ? `<button class="newtopic" data-act="notes" data-lo="${x.los[0]}">${icon('book')}<span><b>New topic.</b> Read its key rules</span>${icon('next')}</button>` : ''}
+${rules && `<button class="newtopic" data-act="notes" data-lo="${o.id}">${icon('book')}<span>${rules}</span>${icon('next')}</button>`}
 <div id="item">${itemHTML(x, { ans: c.ans, seed: c.seed, show: c.shown, live: true })}</div>
 <div class="tail">${last < 0 ? '' : `<button class="quiet" data-act="go" data-to="look-now-${last}">Back to question ${last + 1}</button>`}<button class="quiet" data-act="query" ${c.shown ? '' : 'hidden'}>Something wrong with this question?</button></div>
 </article>`,
     dock: bar(), dockCls: c.shown ? outcome(x, c.res[c.i]).cls : '',
+    mount: () => { if (!c.shown) hush(900); }, // a late second tap must not press “Don’t know”
     unmount: () => { if (S.cur === c && !c.shown && item() === x && !document.hidden) { lap(); save(); } },
   };
 }
+/** The session so far: one bead for each question, coloured by how it went. Long sessions get a plain bar. */
+const run = c => (c.ids.length > 30 ? tape((c.i + (c.shown ? 1 : 0)) / c.ids.length, '', c.i / c.ids.length)
+  : `<span class="run" aria-hidden="true">${c.ids.map((_, i) => { const r = c.res[i]; return `<i class="${r ? (r.ok ? 'yes' : 'no') : ''}${i === c.i ? ' at' : ''}"></i>`; }).join('')}</span>`);
 /** How an answer went, in a few words for the bar at the bottom. */
 function outcome(x, r) {
   if (x.parts.length > 1) return { cls: r.ok ? 'good' : r.marks ? '' : 'bad', mark: r.ok ? 'tick' : '', head: `${r.marks} of ${r.max} marks`, note: '' };
-  if (r.ok) return { cls: 'good', mark: 'tick', head: 'Correct', note: '' };
+  if (r.ok) return { cls: 'good', mark: 'tick', head: 'Correct', cheer: ' 👏', note: '' };
   const p = x.parts[0], a = r.ans[0];
   if (!M.isStarted(p, a)) return { cls: '', mark: '', head: 'Here’s the answer', note: '' };
   const all = p.s ? p.s.length : p.a.length, got = p.s ? p.s.filter((s, i) => a[i] === s.v).length : p.a.filter(k => a.includes(k)).length;
@@ -91,7 +98,7 @@ function bar() {
     return `${ready ? '' : `<button class="btn soft" data-act="dunno">Don’t know</button>`}<button class="btn" data-act="check" ${ready ? '' : 'disabled'}>${x.parts.length > 1 ? 'Check answers' : 'Check answer'}</button>`;
   }
   const r = c.res[c.i], last = c.i === c.ids.length - 1, v = outcome(x, r);
-  return `<p class="said">${v.mark ? icon(v.mark) : ''}<b>${v.head}</b>${v.note ? `<span>${v.note}</span>` : ''}</p>${r.ok ? `<button class="btn soft" data-act="guess" aria-pressed="${!!r.guess}">I guessed</button>` : ''}<button class="btn" data-act="next">${last ? 'See results' : 'Next question'}</button>`;
+  return `<p class="said">${v.mark ? icon(v.mark) : ''}<b>${v.head}${v.cheer ? `<span aria-hidden="true">${v.cheer}</span>` : ''}</b>${v.note ? `<span>${v.note}</span>` : ''}</p>${r.ok ? `<button class="btn soft" data-act="guess" aria-pressed="${!!r.guess}">I guessed</button>` : ''}<button class="btn" data-act="next">${last ? 'See results' : 'Next question'}</button>`;
 }
 const setBar = () => { $('#bar').innerHTML = bar(); };
 
@@ -207,12 +214,13 @@ export function done(at) {
   const started = before.filter(m => m.from === 'none').length, fresh = (s.res || []).filter(r => bank.byId.get(r.id)?.los.some(l => s.before?.[l]?.[0] === 'none')).length, moves = latest ? before.filter(m => m.from in RANK && M.label(m.o) !== m.from).sort((a, b) => RANK[M.label(b.o)] - RANK[M.label(a.o)]) : [];
   const [was, now] = s.sec || [null, M.secure(S)], up = was == null ? 0 : Math.round(now * 100) - Math.round(was * 100), togo = S.set.goal - (S.days[M.dayKey()]?.n || 0);
   const rows = (list, how = '') => `<div class="rows gap-t">${list.map(r => { const x = bank.byId.get(r.id), ok = r.marks === r.max; return `<button class="row num" data-act="go" data-to="look-${si}-${s.res.indexOf(r)}${how}"><span class="list-n ${!ok ? 'bad' : r.guess ? 'soft' : 'good'}">${icon(!ok ? 'cross' : r.guess ? 'guess' : 'tick')}<span class="sr">${!ok ? (r.marks ? 'Partly right' : 'Wrong') : r.guess ? 'Guessed' : 'Right'}</span></span><span class="t">${esc(x.title || bank.lo.get(x.los[0]).title)}</span><span class="s">${esc(x.title ? bank.lo.get(x.los[0]).title : x.parts[0].q.split('\n')[0])}</span><span class="r">${x.text ? `${r.marks}/${r.max}` : ''}${icon('next')}</span></button>`; }).join('')}</div>`;
-  const all = (s.res || []).filter(r => bank.byId.has(r.id)), open = every === s.t, one = missed.length === 1, back = `${one ? 'It comes' : 'They come'} back in your daily sessions over the next week or two.`, luck = !guessed ? '' : guessed === missed.length ? ` ${one ? 'It’s' : 'They’re'} here because you guessed.` : ` ${guessed === 1 ? 'One is' : `${guessed} are`} here because you guessed.`;
+  const all = (s.res || []).filter(r => bank.byId.has(r.id)), open = every === s.t, one = missed.length === 1, away = M.daysTo(S.set.exam), it = one ? 'it' : 'them', close = away != null && away >= 0 && away <= M.CLOSE,
+    back = close && !M.fits(S) ? `There may be no time for ${it} to come back before your exam, so retry ${it} now.` : `${one ? 'It comes' : 'They come'} back in your daily sessions ${close ? 'before the exam' : 'over the next week or two'}.`, luck = !guessed ? '' : guessed === missed.length ? ` ${one ? 'It’s' : 'They’re'} here because you guessed.` : ` ${guessed === 1 ? 'One is' : `${guessed} are`} here because you guessed.`;
   const next = latest && s.again?.kind === 'smart' && togo > 0 ? `<button class="btn" data-act="more">Do ${dailyPlan().ids.length} more</button>` : '<button class="btn" data-act="back" data-to="today">Done</button>';
   return {
     full: true, title: 'Results',
     top: topbar({ to: 'today', label: 'Close', shut: true, note: latest ? s.title : `${s.title}, ${when(s.t)}`, title: s.title }),
-    html: `<section class="score pad"><div class="in"><div><h1 class="sr">Results: ${pct}%</h1><p class="num" aria-hidden="true">${pct}<small>%</small></p><p><b>${s.marks} of ${plural(s.max, 'mark')}</b><br>${verdict(s, pct, fresh)}</p></div><div>${sign(now, `${Math.round(now * 100)}% of the syllabus secure`, latest ? was ?? now : now)}<p class="sign-cap"><b>${Math.round(now * 100)}% secure</b>${up > 0 ? `up ${up} in this session` : 'of the syllabus'}</p></div></div></section>
+    html: `<section class="score pad"><div class="in"><div class="stat yellow"><h1 class="sr">Results: ${pct}%</h1><p class="num" aria-hidden="true">${pct}<small>%</small></p><p><b>${s.marks} of ${plural(s.max, 'mark')}</b><br>${verdict(s, pct, fresh)}</p></div><div class="stat violet">${sign(now, `${Math.round(now * 100)}% of the syllabus secure`, latest ? was ?? now : now)}<p class="sign-cap"><b>${Math.round(now * 100)}% secure</b>${up > 0 ? `up ${up} in this session` : 'of the syllabus'}</p></div></div></section>
 <div class="pad">
 ${latest ? goalBlock(s.n) : ''}
 ${latest && (moves.length || started) ? `<section class="block"><h2>What changed</h2>${started ? `<p>You started ${plural(started, 'new topic')}. ${(n => (n ? `${n} of 88 ${n === 1 ? 'is' : 'are'} still to begin.` : 'You’ve now started all 88.'))([...v.values()].filter(o => !o.n).length)}</p>` : ''}${moves.length ? `<div class="rows gap-t">${moves.map(m => `<button class="row" data-act="go" data-to="point-${m.l.id}"><span class="t">${esc(m.l.title)}</span><span class="s">${icon(RANK[M.label(m.o)] > RANK[m.from] ? 'up' : 'fall')}${stateTag(m.o)}</span><span class="r">${icon('next')}</span></button>`).join('')}</div>` : ''}</section>` : ''}
@@ -220,7 +228,7 @@ ${open ? `<section class="block"><h2 id="list">${all.length === 1 ? 'The questio
     : missed.length ? `<section class="block"><h2 id="list">Look at ${one ? 'this' : 'these'} again</h2><p class="muted">${latest ? back : ''}${luck}</p>${rows(missed)}</section>`
       : s.res ? `<section class="block"><h2 id="list">No mistakes</h2><p class="muted">${all.length === 1 ? 'You got it right. It’ll come back later to check it’s stuck.' : 'Every question right. They’ll come back later to check they’ve stuck.'}</p></section>` : ''}
 ${all.length > missed.length ? `<button class="link" data-act="every">${open ? missed.length ? 'Show only the ones to look at again' : 'Hide the list' : all.length === 1 ? 'See the question' : `See all ${all.length} questions`}</button>` : ''}
-${s.n >= 5 ? `<section class="block"><h2>Pace</h2><p>${pace(s, pct)}</p></section>` : ''}
+${s.n >= 5 ? `<section class="block stat orange"><h2>Pace</h2><p>${pace(s, pct)}</p></section>` : ''}
 </div>`,
     dock: `${missed.length ? `<button class="btn soft" data-act="retry">Retry ${one ? 'it' : 'these'} now</button>` : latest && s.again && s.again.kind !== 'smart' ? '<button class="btn soft" data-act="more">Another session</button>' : ''}${next}`,
   };

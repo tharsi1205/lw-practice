@@ -2,16 +2,17 @@
 import { AREAS, bank } from './bank.js';
 import { S, save } from './store.js';
 import * as M from './model.js';
-import { $, $$, esc, icon, tape, toast, plural, topbar } from './ui.js';
+import { $, $$, esc, icon, tape, toast, plural, emo, topbar } from './ui.js';
 import { figureHTML, workHTML } from './question.js';
 import { begin } from './player.js';
 import { versus, wordsFold, wordHTML, ownNote } from './parts.js';
 import { go, act, render, turn, here } from './router.js';
 
+const EMO = { 'Law dictionary': '📖', Figures: '🔢', Sums: '🧮', 'Common mistakes': '🧐', 'Your notes': '📝', 'Side by side': '↔️' };
 const page = (title, intro, body) => ({
   tab: 'practise', title,
   top: topbar({ to: 'practise', label: 'Back', title }),
-  html: `<div class="pad"><header class="head"><h1>${title}</h1><p>${intro}</p></header>${body}</div>`,
+  html: `<div class="pad"><header class="head"><h1>${title}${EMO[title] ? emo(EMO[title]) : ''}</h1><p>${intro}</p></header>${body}</div>`,
 });
 const topicLink = l => `<button class="link" data-act="go" data-to="point-${l.id}">${esc(l.title)}</button>`;
 /** One section for each area that has anything to show. */
@@ -86,7 +87,7 @@ export function cards() {
   return {
     tab: 'practise', title: 'Flashcards',
     top: topbar({ to: 'practise', label: 'Back', title: 'Flashcards' }),
-    html: `<div class="pad"><header class="head"><h1>Flashcards</h1><p>Fifteen at a time. Cards you know come back later, at longer and longer gaps. The rest come round again until you know them.</p></header>
+    html: `<div class="pad"><header class="head"><h1>Flashcards${emo('🃏')}</h1><p>Fifteen at a time. Cards you know come back later, at longer and longer gaps. The rest come round again until you know them.</p></header>
 <button class="btn" data-act="deal">${due ? `Review ${plural(Math.min(due, 15), 'card')} due` : 'Start 15 cards'}</button>${due ? '' : '<p class="small muted gap-s">Picked for you, first from topics you’ve practised.</p>'}
 <section class="block"><h2>By kind</h2><div class="rows">${kinds.map(({ k, name, sub, list }) => `<button class="row" data-act="deal" data-kind="${k}"><span class="t">${name}</span><span class="s">${sub}</span><span class="r">${known(list)}/${list.length}${icon('next')}</span></button>`).join('')}</div></section>
 <section class="block"><h2>By area</h2><div class="rows">${AREAS.map(a => `<button class="row" data-act="deal" data-area="${a.id}"><span class="t">${a.name}</span><span class="s">${count(M.cardPool({ area: a.id }))}</span><span class="r">${icon('next')}</span></button>`).join('')}</div></section></div>`,
@@ -115,8 +116,8 @@ function deckView() {
   if (!c) return shell('<span class="mid" aria-hidden="true">Finished</span>', `<div class="card up fig"><h1 class="back">${k.first} of ${k.total}</h1><p class="more">known first time. ${k.first === k.total ? 'They’ll come back later to check they’ve stuck.' : 'You’ll see the others again tomorrow.'}</p></div>`, `<button class="btn soft" data-act="again">Another 15</button><button class="btn" data-act="back" data-to="${k.from}">Done</button>`);
   const f = faces(c), left = plural(k.ids.length - k.i, 'card');
   return shell(`${tape(k.known / k.total, '', k.was ?? 0)}<span class="count" aria-hidden="true">${k.ids.length - k.i} left</span>`,
-    `<h1 class="sr">${f.kind} card, ${left} left</h1>` + (k.up ? `<div class="card up ${f.big ? 'fig' : ''}" id="answer" tabindex="-1"><p class="asked">${esc(f.asked)}</p><p class="back">${esc(f.back)}</p>${f.name ? `<p class="more small">${esc(f.name)}</p>` : ''}</div>`
-      : `<button class="card" data-act="show"><span class="kind">${f.kind}${c.on ? `, on ${esc(c.on[0].toLowerCase() + c.on.slice(1))}` : ''}</span><span class="front ${f.story ? 'story' : ''}">${esc(f.front)}</span><span class="turn">${ASK[c.kind]}</span></button>`),
+    `<h1 class="sr">${f.kind} card, ${left} left</h1>` + (k.up ? `<div class="card k-${c.kind} up ${f.big ? 'fig' : ''}" id="answer" tabindex="-1"><p class="asked">${esc(f.asked)}</p><p class="back">${esc(f.back)}</p>${f.name ? `<p class="more small">${esc(f.name)}</p>` : ''}</div>`
+      : `<button class="card k-${c.kind}" data-act="show"><span class="kind">${f.kind}${c.on ? `, on ${esc(c.on[0].toLowerCase() + c.on.slice(1))}` : ''}</span><span class="front ${f.story ? 'story' : ''}">${esc(f.front)}</span><span class="turn">${ASK[c.kind]}</span></button>`),
     k.up ? '<button class="btn soft even" data-act="grade" data-v="0">Not yet</button><button class="btn even" data-act="grade" data-v="1">Knew it</button>' : '<button class="btn" data-act="show">Show the answer</button>');
 }
 act.deck = {

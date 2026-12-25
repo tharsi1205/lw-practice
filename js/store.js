@@ -50,21 +50,22 @@ async function within(mode, f) {
 const read = k => within('readonly', (kv, done) => { const r = kv.get(k); r.onsuccess = () => done(r.result); });
 const revOf = text => +(/"rev":(\d+)/.exec(text || '')?.[1] || 0);
 /** Write the mirror, but never put older results over newer ones. */
-const mirror = (text, rev) => within('readwrite', (kv, done) => { const r = kv.get(KEY); r.onsuccess = () => { if (revOf(r.result) <= rev) kv.put(text, KEY); done(true); }; });
+const mirror = (text, rev) => within('readwrite', (kv, done) => { const r = kv.get(KEY); r.onsuccess = () => { if (revOf(r.result) <= rev || !parse(r.result)) kv.put(text, KEY); done(true); }; });
 
-/* One copy a day, taken as the app opens and before anything touches it, so that a mistake or a fault can be undone. */
+/* One copy a day, taken as the app opens and before anything touches it, and one of whatever a restore or an erase replaces, so that a mistake or a fault can be undone. */
 const pad = n => String(n).padStart(2, '0'), dayName = d => `day:${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const keepDay = (text, n) => within('readwrite', kv => {
-  const today = dayName(new Date()), had = kv.get(today);
+const keepDay = (text, n, key = dayName(new Date())) => within('readwrite', kv => {
+  const had = kv.get(key);
   had.onsuccess = () => {
     if (had.result?.n >= n) return; // a fuller copy is never swapped for an emptier one, but the day's answers so far do go in before an update
-    kv.put({ text, n, t: Date.now() }, today);
+    kv.put({ text, n, t: Date.now() }, key);
     const r = kv.getAllKeys();
-    r.onsuccess = () => r.result.filter(k => String(k).startsWith('day:')).sort().slice(0, -DAYS).forEach(k => kv.delete(k));
+    r.onsuccess = () => { const all = r.result.filter(k => String(k).startsWith('day:')).sort(), isDay = k => k.length === 14; [...all.filter(isDay).slice(0, -DAYS), ...all.filter(k => !isDay(k)).slice(0, -3)].forEach(k => kv.delete(k)); };
   };
 });
 export const keepToday = () => { if (S.ev.length) keepDay(JSON.stringify(S), S.ev.length); };
-/** The daily copies, newest first: { t, n answers, state }. */
+const keepThis = () => { if (S.ev.length) keepDay(JSON.stringify(S), S.ev.length, `${dayName(new Date())} ${Date.now()}`); };
+/** The copies, newest first: { t, n answers, state }. */
 export async function copies() {
   const all = await within('readonly', (kv, done) => { const out = [], c = kv.openCursor(); c.onsuccess = () => { const at = c.result; if (!at) return done(out); if (String(at.key).startsWith('day:')) out.push(at.value); at.continue(); }; });
   return (all || []).filter(c => c?.n).sort((a, b) => b.t - a.t).map(c => ({ t: num(c.t), n: num(c.n), state: () => parse(c.text) }));
@@ -180,5 +181,5 @@ export function readBackup(text) {
   const state = parse(JSON.stringify(x.state)), saved = Date.parse(x.saved);
   return state ? { state, saved: Number.isFinite(saved) ? saved : 0 } : { problem: 'other' };
 }
-export function restore(state) { const rev = Math.max(S.rev, state.rev, written()); S = state; S.rev = rev; save(); look(); }
-export function wipe() { const { theme, size } = S.set, rev = Math.max(S.rev, written()); S = fresh(); S.rev = rev; S.set.theme = theme; S.set.size = size; save(); }
+export function restore(state) { keepThis(); const rev = Math.max(S.rev, state.rev, written()); S = state; S.rev = rev; save(); look(); }
+export function wipe() { keepThis(); const { theme, size } = S.set, rev = Math.max(S.rev, written()); S = fresh(); S.rev = rev; S.set.theme = theme; S.set.size = size; save(); }

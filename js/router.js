@@ -33,7 +33,7 @@ export function render({ keep = false, how = '' } = {}) {
   nav.hidden = !!v.full;
   // A topic opened from Progress is still in Progress, so the tab only changes on a tab's own screen.
   if (TABS.some(t => t[0] === at.name) || !tab) tab = v.tab || at.name;
-  if (!v.full) nav.innerHTML = `<div class="in">${TABS.map(([id, name]) => `<button data-act="tab" data-to="${id}" ${tab === id ? 'aria-current="page"' : ''}>${icon(id)}<span>${name}</span></button>`).join('')}</div>`;
+  if (!v.full) nav.innerHTML = `<div class="hump"><svg class="flare" viewBox="0 0 40 64" aria-hidden="true"><path d="M0 64c14 0 18-8 22-22l7-24C32 6 36 0 41 0v64z"/></svg><div class="in">${TABS.map(([id, name]) => `<button data-act="tab" data-to="${id}" aria-label="${name}" ${tab === id ? 'aria-current="page"' : ''}>${icon(id)}<span>${name}</span></button>`).join('')}</div><svg class="flare" viewBox="0 0 40 64" aria-hidden="true"><path d="M0 64c14 0 18-8 22-22l7-24C32 6 36 0 41 0v64z"/></svg></div>`;
   v.mount?.(main);
   if (keep) window.scrollTo(0, y);
   if (held) $$('[data-act]', main).find(b => nameOf(b) === held)?.focus({ preventScroll: true });

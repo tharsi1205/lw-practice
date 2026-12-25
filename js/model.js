@@ -10,11 +10,12 @@ export const parseDay = s => { const [y, m, d] = s.split('-').map(Number); retur
 export const daysTo = (s, now = Date.now()) => (s ? Math.round((parseDay(s) - midnight(now)) / DAY) : null);
 
 // Rough share of the exam's marks each area carries. ACCA publishes no split, so this follows
-// the number of learning outcomes and the size of each area.
-export const SHARE = { A: .08, B: .22, C: .10, D: .19, E: .12, F: .13, G: .07, H: .09 };
+// the size of each area and the split in ACCA's own specimen exam. The four mocks carry the same shares.
+export const SHARE = { A: .10, B: .26, C: .10, D: .18, E: .10, F: .12, G: .06, H: .08 };
 export const MINUTES_PER_MARK = 1.2;
 const GAPS = [3, 5, 7, 7, 12, 25];
 const REPEAT = [.2, .3]; // share of a session that repeats questions already seen, while there are new ones left: more of them once mistakes pile up
+export const CLOSE = 10; // the last days before the exam: a mistake comes back after two days, then after one, and mistakes get up to half of a session
 export const ENOUGH = 40;
 
 /* ---- marking ---- */
@@ -44,7 +45,8 @@ export function record(S, item, ans, { src = 'p', ms = 0, now = Date.now(), gues
   const marks = marksFor(item, ans);
   put(S, item, ans, prev, { src, now, guess });
   const d = (S.days[dayKey(now)] ||= { n: 0, m: 0, x: 0, ms: 0 });
-  d.n++; d.m += marks; d.x += item.m; d.ms += Math.max(0, ms);
+  if (src !== 'm' || item.parts.some((p, i) => isStarted(p, ans?.[i]))) { d.n++; d.x += item.m; } // a question left blank in a mock was not answered
+  d.m += marks; d.ms += Math.max(0, ms);
   return { prev, marks, max: item.m, now };
 }
 function put(S, item, ans, prev, { src, now, guess }) {
@@ -73,7 +75,7 @@ export function setGuess(S, item, rec, guess) {
   for (const e of S.ev) if (e[1] === item.id && e[0] === rec.now) e[4] = e[3] && guess ? 1 : 0;
   memo.n = -1;
   const q = S.q[item.id];
-  if (q?.l === rec.now) S.q[item.id] = { ...next(rec.prev, !!q.r, guess, rec.now), ...(q.f && { f: 1 }) }; // unless it has been answered again since
+  if (q?.l === rec.now) { const now = S.q[item.id] = next(rec.prev, !!q.r, guess, rec.now); if (q.f) now.f = 1; else delete now.f; } // unless it has been answered again since
 }
 export function toggleFlag(S, id) {
   const q = (S.q[id] ||= { n: 0, c: 0 });
@@ -129,10 +131,11 @@ export function secure(S, area) {
 export function estimate(S) {
   if (answered(S) < ENOUGH) return null;
   const read = s => { const v = outcomes(s); return AREAS.reduce((n, a) => { const los = bank.area.get(a.id).los; return n + SHARE[a.id] * los.reduce((k, l) => k + v.get(l.id).chance, 0) / los.length; }, 0); };
-  // Mocks are the nearest thing to the exam: move towards them by how far off this figure was before each one. More mocks, more weight.
+  // Mocks are the nearest thing to the exam: move towards them by how far off this figure was before each one. The first counts for two
+  // fifths, two for nearly three. Practice flatters, because the key rules are often read just before the questions.
   const sat = S.mocks.filter((m, i) => m.k !== 'short' && S.mocks.findIndex(x => x.k === m.k) === i);
   const miss = sat.reduce((n, m) => n + scoreMock(m).pct / 100 - read({ ...S, ev: S.ev.filter(e => e[0] < m.t) }), 0);
-  return Math.round(Math.min(1, read(S) + miss / (sat.length + 4)) * 100);
+  return Math.round(Math.min(1, read(S) + miss / (sat.length + 1.5)) * 100);
 }
 /** The estimate is rough until about half the topics have been started. */
 export const rough = S => met(S) * 2 < bank.los.length;
@@ -174,6 +177,8 @@ export const mockDone = (S, k) => S.mocks.some(m => m.k === k);
 /** Mock questions stay out of practice until that mock has been sat. */
 export const open = S => bank.items.filter(x => !x.mock || mockDone(S, x.mock));
 export const isDue = (q, now = Date.now()) => !!q?.n && q.d <= now;
+/** Will the mistakes waiting now fit into the daily sessions left before the exam? */
+export const fits = (S, now = Date.now()) => mistakes(S).length <= (daysTo(S.set.exam, now) - 1) * S.set.goal / 2;
 export const mistakes = S => open(S).filter(x => S.q[x.id]?.w);
 export const flagged = S => bank.items.filter(x => S.q[x.id]?.f && (!x.mock || mockDone(S, x.mock)));
 export const isScenario = x => !!x.text;
@@ -231,7 +236,7 @@ export const poolSize = (S, o) => choose(S, { ...o, n: 1e6 }).length;
 /** The daily session: weak spots, what is due, then new ground. */
 export function smart(S, n = 20, now = Date.now(), seed = now) {
   const all = open(S), mixed = shuffled(all, seed), single = mixed.filter(x => !isScenario(x)).sort((a, b) => level(a) - level(b)), v = outcomes(S);
-  const out = new Map(), count = { review: 0, weak: 0, fresh: 0 };
+  const out = new Map(), count = { review: 0, weak: 0, fresh: 0 }, togo = daysTo(S.set.exam, now), close = togo != null && togo >= 0 && togo <= CLOSE;
   const take = (x, why) => { if (out.size < n && x && !out.has(x.id)) { out.set(x.id, why); count[why]++; } };
   const unseen = lo => inTurn(S, lo, single.filter(x => x.los[0] === lo && !S.q[x.id]?.n && !out.has(x.id)), [...out.keys()].filter(id => bank.byId.get(id).los[0] === lo && !S.q[id]?.n).length);
 
@@ -241,10 +246,10 @@ export function smart(S, n = 20, now = Date.now(), seed = now) {
   weakest(S, 88).sort((a, b) => help(b) - help(a)).slice(0, 8).forEach(o => pick(o, 2));
 
   // Reviews: what is due, longest wait first. A topic among the three worst with nothing unseen left always gets one.
-  const late = (a, b) => (S.q[b.id].w || 0) - (S.q[a.id].w || 0) || S.q[a.id].d - S.q[b.id].d, due = single.filter(x => isDue(S.q[x.id], now)).sort(late);
+  const late = (a, b) => (S.q[b.id].w || 0) - (S.q[a.id].w || 0) || S.q[a.id].d - S.q[b.id].d, soon = close ? midnight(now, togo > 5 ? -1 : 0) : 0, due = single.filter(x => isDue(S.q[x.id], now) || (S.q[x.id]?.w && S.q[x.id].l < soon)).sort(late);
   const old = worst.filter(o => ![...out.keys()].some(id => bank.byId.get(id).los[0] === o.id)).map(o => single.filter(x => x.los[0] === o.id && S.q[x.id]?.l < midnight(now)).sort(late)[0]);
   old.forEach(x => x && take(x, 'weak'));
-  const share = Math.min(REPEAT[1], REPEAT[0] + due.filter(x => S.q[x.id].w).length / 200);
+  const missed = due.filter(x => S.q[x.id].w).length, share = close ? Math.min(.5, REPEAT[0] + missed / 40) : Math.min(REPEAT[1], REPEAT[0] + missed / 200);
   due.filter(x => !out.has(x.id)).slice(0, Math.ceil(n * share) - old.filter(Boolean).length).forEach(x => take(x, 'review'));
 
   // One scenario once an area has had some practice.
@@ -257,7 +262,7 @@ export function smart(S, n = 20, now = Date.now(), seed = now) {
   }
 
   // New ground. Topics not met yet come in syllabus order, a pair of questions each if there is time for that.
-  const togo = daysTo(S.set.exam, now), gap = lo => !v.get(lo).n;
+  const gap = lo => !v.get(lo).n;
   const pair = togo == null || bank.los.filter(l => gap(l.id)).length * 2 < togo / 2 * S.set.goal * .6 ? 2 : 1;
   const meet = (los, upto) => { for (const l of los) if (gap(l.id)) for (const x of unseen(l.id).slice(0, pair)) if (out.size < upto) take(x, 'fresh'); };
   // After that the least practised first, one question each, areas in turn by what has been seen of them so far.
@@ -284,11 +289,12 @@ export function smart(S, n = 20, now = Date.now(), seed = now) {
   const ids = arrange(S, [...out.keys()].map(id => bank.byId.get(id)), seed);
   return { ids, count, minutes: minutes(S, ids) };
 }
-/** Likely length of a practice session: the student's own pace once there is one, plus time to read the answers. */
+/** Likely length of a practice session: the student's own pace once there is one, plus time to read the answers and, for a topic not met yet, its key rules. */
 export function minutes(S, ids) {
   const d = Object.values(S.days), marks = d.reduce((n, x) => n + x.x, 0), mine = marks >= 60 ? d.reduce((n, x) => n + x.ms, 0) / 6e4 / marks : .8;
   const pace = Math.min(1.6, Math.max(.35, mine));
-  return Math.max(1, Math.round(ids.reduce((n, id) => n + bank.byId.get(id).m * pace + .3, 0)));
+  const v = outcomes(S), fresh = new Set(ids.flatMap(id => bank.byId.get(id).los).filter(l => !v.get(l).n)).size;
+  return Math.max(1, Math.round(ids.reduce((n, id) => n + bank.byId.get(id).m * pace + .3, fresh)));
 }
 
 /* ---- mocks ---- */

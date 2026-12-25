@@ -82,13 +82,14 @@ export const ownNote = lo => S.notes[lo]?.x || '';
 export const noteHTML = (lo, after = '') => (ownNote(lo) ? `<div class="keep own"><b>Your note</b><p>${esc(ownNote(lo))}</p>${after}</div>` : '');
 
 /* ---- topics ---- */
-export const stateTag = o => `<span class="state ${M.label(o)}">${M.STATE[M.label(o)]}</span>`;
+const CHEER = { strong: '<span aria-hidden="true"> 👏</span>' };
+export const stateTag = o => `<span class="state ${M.label(o)}">${M.STATE[M.label(o)]}${CHEER[M.label(o)] || ''}</span>`;
 /** The last few answers on a topic, oldest first. */
 export const dots = o => `<span class="dots" role="img" aria-label="Latest answers, oldest first: ${o.run.map(ok => (ok ? 'right' : 'wrong')).join(', ')}">${o.run.map(ok => `<i class="${ok ? 'yes' : 'no'}"></i>`).join('')}</span>`;
-export const weakRow = o => `<button class="row" data-act="go" data-to="point-${o.id}"><span class="t">${esc(bank.lo.get(o.id).title)}</span><span class="s">${o.right} of ${o.n} right</span><span class="r">${dots(o)}${icon('next')}</span></button>`;
+export const weakRow = o => `<button class="row event" data-area="${o.id[0]}" data-act="go" data-to="point-${o.id}"><span class="s">${icon(o.id[0])}${esc(bank.area.get(o.id[0]).name)}</span><span class="r">${dots(o)}</span><span class="t">${esc(bank.lo.get(o.id).title)}<small>${o.right} of ${o.n} right</small></span></button>`;
 export function topicRow(o) {
   const n = bank.byLo.get(o.id).filter(x => !x.mock || M.mockDone(S, x.mock)).length;
-  return `<button class="row" data-act="go" data-to="point-${o.id}"><span class="t">${esc(bank.lo.get(o.id).title)}</span><span class="s">${o.n ? `${o.right} of ${o.n} right` : `${n} questions`}</span><span class="r">${o.n ? stateTag(o) : ''}${icon('next')}</span></button>`;
+  return `<button class="row step ${M.label(o)}" data-act="go" data-to="point-${o.id}"><span class="t">${esc(bank.lo.get(o.id).title)}</span><span class="s">${o.n ? `${o.right} of ${o.n} right` : `${n} questions`}</span><span class="r">${o.n ? stateTag(o) : ''}${icon('next')}</span></button>`;
 }
 
 /* ---- the daily goal ---- */
@@ -97,7 +98,7 @@ export function goalBlock(added = 0, extra = '') {
   const goal = S.set.goal, day = S.days[M.dayKey()]?.n || 0, met = day >= goal, run = M.streak(S), first = M.midnight(S.created);
   const week = [...Array(7)].map((_, i) => { const t = M.midnight(Date.now(), i - 6), n = S.days[M.dayKey(t)]?.n || 0, d = new Date(t); return { n, off: t < first && !n, d: d.toLocaleDateString('en-GB', { weekday: 'narrow' }), full: d.toLocaleDateString('en-GB', { weekday: 'long' }), now: i === 6 }; });
   const v = n => Math.min(1, n / goal).toFixed(2);
-  return `<section class="block"><div class="h"><h2>${met ? 'Daily goal reached' : 'Daily goal'}</h2>${run > 1 ? `<span class="small muted">${run} days in a row</span>` : ''}</div><div class="goal"><p class="big">${day}<small> of ${goal}</small></p><div class="week" role="img" aria-label="Questions in the last seven days: ${week.map(w => `${w.full} ${w.n}`).join(', ')}">${week.map(w => `<div class="${w.now ? 'now' : ''}"><div class="col ${w.off ? 'off' : ''}"><i style="--v:${v(w.n)};--from:${v(w.now ? Math.max(0, w.n - added) : w.n)}"></i></div>${w.d}</div>`).join('')}</div></div>${extra}</section>`;
+  return `<section class="block goal-tile"><div class="h"><h2>${met ? 'Daily goal reached<span aria-hidden="true"> 🎉</span>' : 'Daily goal'}</h2>${run > 1 ? `<span class="small muted">${run} days in a row</span>` : ''}</div><div class="goal"><p class="big">${day}<small> of ${goal}</small></p><div class="week" role="img" aria-label="Questions in the last seven days: ${week.map(w => `${w.full} ${w.n}`).join(', ')}">${week.map(w => `<div class="${w.now ? 'now' : ''}"><div class="col ${w.off ? 'off' : ''}"><i style="--v:${v(w.n)};--from:${v(w.now ? Math.max(0, w.n - added) : w.n)}"></i></div>${w.d}</div>`).join('')}</div></div>${extra}</section>`;
 }
 
 /** The button that flags a question to come back to. */

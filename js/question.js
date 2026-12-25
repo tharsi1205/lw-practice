@@ -100,21 +100,23 @@ export function answerTap(btn, item, ans, seed, changed) {
 /* ---- key rules for one topic ---- */
 const pen = (lo, text) => `<button class="link" data-act="jot" data-lo="${lo}">${icon('pen')}<span>${text}</span></button>`;
 const list = (head, body) => (body ? `<h3>${head}</h3>${body}` : '');
-export const caseHTML = c => `<div><dt>${esc(c.n)}</dt><dd class="f">${esc(c.f)}</dd><dd>${esc(c.r)}</dd></div>`;
+export const caseHTML = (c, text = esc) => `<div><dt>${esc(c.n)}</dt><dd class="f">${text(c.f)}</dd><dd>${text(c.r)}</dd></div>`;
 export const workHTML = w => `<p>${esc(w.q)}</p>${ledger(w.sum)}`;
 export const figureHTML = n => `<div><dt>${esc(n.k)}</dt><dd>${esc(n.v)}</dd></div>`;
 export function notesHTML(l) {
   const seen = new Set(), rules = l.points.map(x => `<li>${linked(x, seen, l.id)}</li>`).join('');
-  // Words in the rules can be tapped. The rest of this topic's words are listed.
-  const own = bank.words.filter((w, i) => w.lo === l.id && !seen.has(i));
+  // Words in the rules can be tapped. The rest of this topic's words are listed. After that, words from other topics can be tapped in the mistake and the cases.
+  const some = seen.size, own = bank.words.filter((w, i) => w.lo === l.id && !seen.has(i));
+  own.forEach(w => seen.add(bank.words.indexOf(w)));
+  const link = x => linked(x, seen, l.id);
   return `<div class="note"><p class="intro">${esc(l.intro)}</p>${noteHTML(l.id, pen(l.id, 'Change it'))}<ul class="rules">${rules}</ul>${ownNote(l.id) ? '' : pen(l.id, 'Add your own note')}`
-    + (l.trap ? `<p class="trap"><b>Common mistake</b> ${esc(l.trap)}</p>` : '')
+    + (l.trap ? `<p class="trap"><b>Common mistake</b> ${link(l.trap)}</p>` : '')
     + (l.since ? `<p class="keep"><b>Newer law</b> ${esc(l.since)}</p>` : '')
     + (l.work ? `<h3>Worked example</h3>${workHTML(l.work)}` : '')
     + bank.sides.filter(x => !x.all && x.los.includes(l.id)).map(x => fold(`Side by side: ${esc(x.title[0].toLowerCase() + x.title.slice(1))}`, versus(x) + wordsFold(x))).join('')
-    + list(seen.size ? 'Other words to know' : 'Words to know', own.length && `<dl class="defs">${own.map(w => `<div>${wordHTML(w)}</div>`).join('')}</dl>`)
+    + list(some ? 'Other words to know' : 'Words to know', own.length && `<dl class="defs">${own.map(w => `<div>${wordHTML(w)}</div>`).join('')}</dl>`)
     + list('Figures to know', l.numbers.length && `<dl class="figs">${l.numbers.map(figureHTML).join('')}</dl>`)
-    + list('Cases', l.cases.length && `<p class="small muted">The stories help the rules stick. You don’t need to remember the names.</p><dl class="cases">${l.cases.map(caseHTML).join('')}</dl>`) + '</div>';
+    + list('Cases', l.cases.length && `<p class="small muted">The stories help the rules stick. You don’t need to remember the names.</p><dl class="cases">${l.cases.map(c => caseHTML(c, link)).join('')}</dl>`) + '</div>';
 }
 export const showNotes = lo => { const l = bank.lo.get(lo); if (l) sheet(l.title, notesHTML(l)); };
 /** Write, change or clear the note on a topic. It is kept as they type, and however the sheet is closed. */
@@ -127,7 +129,7 @@ export function jot(lo, changed) {
   document.addEventListener('visibilitychange', away);
   const d = sheet('Your note', `<textarea id="jot" maxlength="3000" aria-label="Your note on ${esc(l.title)}" aria-describedby="jot-why">${esc(was)}</textarea><p class="muted gap-t" id="jot-why">${esc(l.title)}. Put the rule in your own words, or write down what catches you out. You’ll see it with the key rules, and after each question on this topic.</p>`, {
     foot: '<button class="btn auto" data-x="ok">Done</button>', high: true,
-    onClose: () => { document.removeEventListener('visibilitychange', away); keep(); if (ownNote(lo) !== was) { if (!storageBroken()) toast(ownNote(lo) ? 'Note saved.' : 'Note deleted.'); changed(); } },
+    onClose: () => { document.removeEventListener('visibilitychange', away); keep(); if (ownNote(lo) !== was) { if (!storageBroken()) toast(!ownNote(lo) ? 'Note deleted.' : box.value.length < 3000 ? 'Note saved.' : 'Only the first 3,000 characters were saved. A note cannot be longer than that.', { ms: box.value.length < 3000 ? 3200 : 8000 }); changed(); } },
   });
   const box = $('#jot', d);
   box.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(keep, 500); });

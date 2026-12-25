@@ -22,12 +22,28 @@ const P = {
   grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/>',
   facts: '<path d="M6 3.5h8.5L19 8v12.5H6zM14 3.5V8.5h5M9 12.5h7M9 16h5"/>',
   up: '<path d="M12 19V6M6.5 11L12 5.5 17.5 11"/>', fall: '<path d="M12 5v13M6.5 13L12 18.5 17.5 13"/>',
+  play: '<path d="M8.5 5.6v12.8a.8.8 0 0 0 1.2.7l10-6.4a.8.8 0 0 0 0-1.4l-10-6.4a.8.8 0 0 0-1.2.7z" fill="currentColor"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3 2"/>',
+  tune: '<path d="M4 7h16M7 12h10M10 17h4"/>',
+  A: '<path d="M4 9.2L12 4l8 5.2zM6.5 9.5V17M10.2 9.5V17M13.8 9.5V17M17.5 9.5V17M4 20h16M5.2 17h13.6"/>',
+  B: '<path d="M6 3.5h8.5L19 8v12.5H6zM14 3.5V8.5h5M9 16.4c1-2.4 1.9-2.4 2.3-.6.4 1.2 1 1 1.6.1.6-1 1.4-.7 2.1.5"/>',
+  C: '<rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M8.5 7.5V6a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v1.5M3.5 12.5h17M12 11.5v2"/>',
+  D: '<path d="M5 20.5v-15a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v15M15 10h2.5a2 2 0 0 1 2 2v8.5M3.5 20.5h17M8.3 7.5h3.4M8.3 11h3.4M8.3 14.5h3.4"/>',
+  E: '<path d="M11 4.5a8 8 0 1 0 8.5 8.5H11z"/><path d="M14.5 3.7a8 8 0 0 1 5.8 5.8h-5.8z"/>',
+  F: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c0-3.2 2.4-5.2 5.5-5.2s5.5 2 5.5 5.2M15.5 5.2a3.2 3.2 0 0 1 0 5.7M17 14.6c2.2.6 3.5 2.4 3.5 4.9"/>',
+  G: '<path d="M3.5 6.5l6 6 3.5-3.5 7.5 7.5M20.5 11.5v5h-5"/>',
+  H: '<path d="M12 3.2l7.5 2.8v5.5c0 4.6-3.1 7.8-7.5 9.3-4.4-1.5-7.5-4.7-7.5-9.3V6zM12 8.5v4.2M12 15.9v.1"/>',
   guess: '<path d="M8.6 9a3.5 3.5 0 1 1 5.2 3.1c-1.1.6-1.8 1.3-1.8 2.6M12 18.4v.1"/>',
 };
 export const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${P[n] || ''}</svg>`;
 
 /** A length of tape filled to v (0 to 1), growing from where it was last. */
 export const tape = (v, label, from = v) => `<span class="tape${v >= .995 ? ' full' : ''}"${label ? ` role="img" aria-label="${esc(label)}"` : ' aria-hidden="true"'}><i${v > 0 ? '' : ' class="nil"'} style="--v:${Math.max(0, Math.min(1, v)).toFixed(3)};--from:${from.toFixed(3)}"></i></span>`;
+
+/** Progress as a row of twelve beads. */
+export const beads = v => `<span class="beads" aria-hidden="true">${[...Array(12)].map((_, i) => `<i${v * 12 > i + (i ? .5 : 0) ? ' class="on"' : ''}></i>`).join('')}</span>`;
+/** A small picture after a heading. It says nothing the heading doesn't, so it isn't read out. */
+export const emo = e => ` <span class="emo" aria-hidden="true">${e}</span>`;
 
 /** The section sign as a woven ribbon, inked to p (0 to 1) from where it was last. Three strands, in the order the ink runs:
  *  the top loop, its tail (which passes under the lower loop) and the lower loop. */
