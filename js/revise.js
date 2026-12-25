@@ -8,7 +8,7 @@ import { begin } from './player.js';
 import { versus, wordsFold, wordHTML, ownNote } from './parts.js';
 import { go, act, render, turn, here } from './router.js';
 
-const EMO = { 'Law dictionary': '📖', Figures: '🔢', Sums: '🧮', 'Common mistakes': '🧐', 'Your notes': '📝', 'Side by side': '↔️' };
+const EMO = { 'Law dictionary': '📖', Figures: '📏', Sums: '🧮', 'Common mistakes': '🧐', 'Your notes': '📝', 'Side by side': '👀' };
 const page = (title, intro, body) => ({
   tab: 'practise', title,
   top: topbar({ to: 'practise', label: 'Back', title }),

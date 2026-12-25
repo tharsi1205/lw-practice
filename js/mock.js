@@ -19,7 +19,7 @@ export function mocks() {
   const row = k => {
     const done = attempts(k), last = done[done.length - 1], on = live && String(live.k) === String(k), best = dateFor(k);
     const sub = on ? `In progress, ${clock(live.left)} left` : last ? `Last sat ${when(last.m.t)}${done.length > 1 ? `, ${done.length} attempts` : ''}` : k === 'short' ? '24 marks, 29 minutes' : best ? `Best sat ${best}` : '100 marks, 2 hours';
-    return `<button class="mock-card m-${k}" data-act="go" data-to="mock-${k}"><span class="l">${k === 'short' ? '¼' : k}</span><span class="t">${nameOf(k)}</span><span class="s">${sub}</span><span class="r">${last && !on ? `<b>${M.scoreMock(last.m).pct}%</b>` : on ? '<b class="tint">Carry on</b>' : ''}${icon('next')}</span></button>`;
+    return `<button class="mock-card m-${k}" data-act="go" data-to="mock-${k}"><span class="l" aria-hidden="true">${k === 'short' ? '¼' : k}</span><span class="t">${nameOf(k)}</span><span class="s">${sub}</span><span class="r">${last && !on ? `<b>${M.scoreMock(last.m).pct}%</b>` : ''}${icon('next')}</span></button>`;
   };
   return {
     tab: 'mocks', title: 'Mocks',
@@ -39,13 +39,11 @@ export function mock(k) {
   return {
     tab: 'mocks', title: nameOf(k),
     top: topbar({ to: 'mocks', label: 'Back to Mocks', title: nameOf(k) }),
-    html: `<div class="pad"><header class="head"><h1>${nameOf(k)}</h1><p>${short ? 'Twelve short questions and one scenario.' : 'A full paper at exam length.'}</p></header>
-${past}
-${done.length ? '<section class="block"><h2>Sit it again</h2>' : ''}
-${early ? `<p class="info gap-b"><b>You’ve started ${met} of ${bank.los.length} topics.</b> There are only four full papers, and each tells you most when you’ve covered the ground. ${best[0].toUpperCase() + best.slice(1)} would be a good day for this one.</p>` : ''}
+    html: `<div class="pad"><section class="mock-head m-${k}"><header class="head"><h1>${nameOf(k)}</h1><p>${short ? 'Twelve short questions and one scenario.' : 'A full paper at exam length.'}</p></header>
 <dl class="pairs"><div><dt>Time</dt><dd>${short ? '29 min' : '2 hours'}</dd></div><div><dt>Marks</dt><dd>${short ? 24 : 100}</dd></div><div><dt>Section A</dt><dd>${short ? '12 questions' : '45 questions'}</dd></div><div><dt>Section B</dt><dd>${short ? '1 scenario' : '5 scenarios'}</dd></div></dl>
-<div class="stack gap-t">${on ? `<button class="btn" data-act="resume">Carry on, ${clock(S.mock.left)} left</button><button class="btn soft" data-act="scrap">Delete this attempt</button>` : `<button class="btn" data-act="sit" data-k="${k}">${done.length && !short ? 'Start again' : 'Start'}</button>`}</div>
-${done.length ? '</section>' : ''}
+<div class="stack gap-t">${on ? `<button class="btn" data-act="resume">Carry on, ${clock(S.mock.left)} left</button><button class="btn soft" data-act="scrap">Delete this attempt</button>` : `<button class="btn" data-act="sit" data-k="${k}">${done.length && !short ? 'Start again' : 'Start'}</button>`}</div></section>
+${early ? `<p class="info gap-s"><b>You’ve started ${met} of ${bank.los.length} topics.</b> There are only four full papers, and each tells you most when you’ve covered the ground. ${best[0].toUpperCase() + best.slice(1)} would be a good day for this one.</p>` : ''}
+${past}
 <section class="block"><h2>How it works</h2><ul class="rules"><li>No answers are shown until you submit.</li><li>Flag anything you want to come back to, and jump between questions in any order.</li><li>Section B gives part marks: get one half of a task right and you earn half its marks. In Section A, everything has to be right.</li><li>There’s no penalty for wrong answers, so never leave a blank.</li><li>The clock stops if you leave, so a phone call won’t cost you. The real exam won’t do that.</li>${done.length && !short ? '<li>You’ve seen these questions before, so this score will flatter you a little.</li>' : ''}</ul></section></div>`,
   };
 }

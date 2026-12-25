@@ -20,7 +20,7 @@ function partHTML(item, i, a, seed, show, scene, why) {
   const p = item.parts[i], seen = new Set();
   const head = scene ? `<h3 class="part-h"><span>Task ${i + 1} of ${item.parts.length}</span><span>${marksText(p.m)}</span></h3>` : '';
   const hint = p.t === 'multi' ? `<p class="hint">Choose ${words[p.a.length]}.</p>` : p.t === 'match' && !show ? '<p class="hint">Tap each line to choose its match.</p>' : '';
-  return `<section class="part${i ? '' : scene ? ' first' : ''}" data-part="${i}" id="part-${i}">${head}<div class="stem" id="stem-${i}">${paras(p.q)}</div>${hint}${p.t === 'mcq' || p.t === 'multi' ? options(item, i, a, seed, show) : statements(item, i, a, seed, show, seen)}${show ? feedback(p, a, why, seen, scene, item.parts.findIndex(q => q.lo === p.lo) === i) : ''}</section>`;
+  return `<section class="part${i ? '' : scene ? ' first' : ''}" data-part="${i}" id="part-${i}">${head}<div class="stem" id="stem-${i}">${paras(p.q).replace(/<p>(\(\d\)) ([\s\S]*?)<\/p>/g, '<p class="n"><span>$1</span> <span>$2</span></p>')}</div>${hint}${p.t === 'mcq' || p.t === 'multi' ? options(item, i, a, seed, show) : statements(item, i, a, seed, show, seen)}${show ? feedback(p, a, why, seen, scene, item.parts.findIndex(q => q.lo === p.lo) === i) : ''}</section>`;
 }
 
 function options(item, i, a = [], seed, show) {
