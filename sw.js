@@ -1,10 +1,10 @@
 // Keeps the whole app on the phone so it opens and works with no connection.
-const VERSION = 'e1ec83aabe', CACHE = 'lw-' + VERSION;
+const VERSION = '39a055f034', CACHE = 'lw-' + VERSION;
 // Each file with the start of its SHA-256 sum. A new version is only kept once every file matches,
 // so a half-finished update can never replace a working one.
 const FILES = {
  "./": "26124c66bab6585c",
- "css/app.css": "cedf51a935023c8c",
+ "css/app.css": "aa606b944e7bff70",
  "data/bank.json": "39a733bc8461536e",
  "fonts/lexend.woff2": "887e92467f452f09",
  "icons/apple-touch-icon.png": "f1eae988a1d025b4",
